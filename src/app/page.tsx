@@ -9,27 +9,89 @@ export default function Home() {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [familyId, setFamilyId] = useState<string | null>(null);
+  const [familyName, setFamilyName] = useState("");
   const [loading, setLoading] = useState(true);
+  const [familyLoading, setFamilyLoading] = useState(false);
+
+  const loadFamily = async () => {
+    const { data, error } = await supabase
+      .from("family_members")
+      .select("family_id, families(name)")
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      setMessage("家族本棚の取得に失敗しました：" + error.message);
+      return;
+    }
+
+    if (data) {
+      setFamilyId(data.family_id);
+      const family = data.families as unknown as { name: string } | null;
+      setFamilyName(family?.name ?? "");
+    } else {
+      setFamilyId(null);
+      setFamilyName("");
+    }
+  };
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setUserEmail(data.session?.user.email ?? null);
+    const initialize = async () => {
+      const { data } = await supabase.auth.getSession();
+      const user = data.session?.user;
+
+      setUserEmail(user?.email ?? null);
+
+      if (user) {
+        await loadFamily();
+      }
+
       setLoading(false);
-    });
+    };
+
+    initialize();
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUserEmail(session?.user.email ?? null);
+      const user = session?.user;
+      setUserEmail(user?.email ?? null);
+
+      if (!user) {
+        setFamilyId(null);
+        setFamilyName("");
+      }
     });
 
     return () => subscription.unsubscribe();
   }, []);
 
+  const createFamily = async () => {
+    setFamilyLoading(true);
+    setMessage("");
+
+    const { data, error } = await supabase.rpc("create_family", {
+      p_name: "六花の本棚",
+    });
+
+    if (error) {
+      setMessage("作成に失敗しました：" + error.message);
+    } else {
+      setFamilyId(data);
+      setFamilyName("六花の本棚");
+      setMessage("家族本棚を作成しました！");
+    }
+
+    setFamilyLoading(false);
+  };
+
   const signUp = async () => {
     setMessage("登録中...");
     const { error } = await supabase.auth.signUp({ email, password });
-    setMessage(error ? error.message : "登録しました。メールを確認してください。");
+    setMessage(
+      error ? error.message : "登録しました。メールを確認してください。"
+    );
   };
 
   const signIn = async () => {
@@ -38,12 +100,26 @@ export default function Home() {
       email,
       password,
     });
-    setMessage(error ? error.message : "ログインしました！");
+
+    if (error) {
+      setMessage(error.message);
+    } else {
+      setMessage("ログインしました！");
+      await loadFamily();
+    }
   };
 
   const signOut = async () => {
     const { error } = await supabase.auth.signOut();
-    setMessage(error ? error.message : "ログアウトしました。");
+
+    if (error) {
+      setMessage(error.message);
+    } else {
+      setUserEmail(null);
+      setFamilyId(null);
+      setFamilyName("");
+      setMessage("ログアウトしました。");
+    }
   };
 
   if (loading) {
@@ -54,14 +130,35 @@ export default function Home() {
     return (
       <main className="mx-auto max-w-md p-8">
         <h1 className="mb-4 text-2xl font-bold">六花の本棚</h1>
-        <p>ログイン中：{userEmail}</p>
+
+        <p className="mb-4">ログイン中：{userEmail}</p>
+
+        {familyId ? (
+          <section className="rounded border p-4">
+            <h2 className="text-lg font-bold">家族本棚</h2>
+            <p className="mt-2">{familyName}</p>
+            <p className="mt-2 break-all text-sm text-gray-500">
+              ID：{familyId}
+            </p>
+          </section>
+        ) : (
+          <button
+            onClick={createFamily}
+            disabled={familyLoading}
+            className="w-full rounded bg-blue-600 p-3 text-white disabled:opacity-50"
+          >
+            {familyLoading ? "作成中..." : "家族本棚を作成"}
+          </button>
+        )}
+
         <button
           onClick={signOut}
           className="mt-6 rounded bg-gray-800 px-4 py-2 text-white"
         >
           ログアウト
         </button>
-        {message && <p className="mt-4">{message}</p>}
+
+        {message && <p className="mt-4 break-words">{message}</p>}
       </main>
     );
   }
@@ -100,7 +197,7 @@ export default function Home() {
         新しいアカウントを作成
       </button>
 
-      {message && <p className="mt-4">{message}</p>}
+      {message && <p className="mt-4 break-words">{message}</p>}
     </main>
   );
 }
