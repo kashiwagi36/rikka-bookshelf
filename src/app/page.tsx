@@ -11,6 +11,7 @@ export default function Home() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [familyId, setFamilyId] = useState<string | null>(null);
   const [familyName, setFamilyName] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
   const [loading, setLoading] = useState(true);
   const [familyLoading, setFamilyLoading] = useState(false);
 
@@ -28,7 +29,9 @@ export default function Home() {
 
     if (data) {
       setFamilyId(data.family_id);
-      const family = data.families as unknown as { name: string } | null;
+      const family = data.families as unknown as {
+        name: string;
+      } | null;
       setFamilyName(family?.name ?? "");
     } else {
       setFamilyId(null);
@@ -86,16 +89,49 @@ export default function Home() {
     setFamilyLoading(false);
   };
 
+  const joinFamily = async () => {
+    if (!inviteCode.trim()) {
+      setMessage("招待コードを入力してください。");
+      return;
+    }
+
+    setFamilyLoading(true);
+    setMessage("");
+
+    const { data, error } = await supabase.rpc("join_family", {
+      p_invite_code: inviteCode.trim(),
+    });
+
+    if (error) {
+      setMessage("参加に失敗しました：" + error.message);
+    } else {
+      setFamilyId(data);
+      await loadFamily();
+      setInviteCode("");
+      setMessage("家族本棚に参加しました！");
+    }
+
+    setFamilyLoading(false);
+  };
+
   const signUp = async () => {
     setMessage("登録中...");
-    const { error } = await supabase.auth.signUp({ email, password });
+
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+    });
+
     setMessage(
-      error ? error.message : "登録しました。メールを確認してください。"
+      error
+        ? error.message
+        : "登録しました。メールを確認してください。"
     );
   };
 
   const signIn = async () => {
     setMessage("ログイン中...");
+
     const { error } = await supabase.auth.signInWithPassword({
       email,
       password,
@@ -129,26 +165,58 @@ export default function Home() {
   if (userEmail) {
     return (
       <main className="mx-auto max-w-md p-8">
-        <h1 className="mb-4 text-2xl font-bold">六花の本棚</h1>
+        <h1 className="mb-4 text-2xl font-bold">
+          六花の本棚
+        </h1>
 
-        <p className="mb-4">ログイン中：{userEmail}</p>
+        <p className="mb-4">
+          ログイン中：{userEmail}
+        </p>
 
         {familyId ? (
           <section className="rounded border p-4">
-            <h2 className="text-lg font-bold">家族本棚</h2>
+            <h2 className="text-lg font-bold">
+              家族本棚
+            </h2>
             <p className="mt-2">{familyName}</p>
-            <p className="mt-2 break-all text-sm text-gray-500">
-              ID：{familyId}
-            </p>
           </section>
         ) : (
-          <button
-            onClick={createFamily}
-            disabled={familyLoading}
-            className="w-full rounded bg-blue-600 p-3 text-white disabled:opacity-50"
-          >
-            {familyLoading ? "作成中..." : "家族本棚を作成"}
-          </button>
+          <section className="space-y-4">
+            <div className="rounded border p-4">
+              <h2 className="mb-3 font-bold">
+                新しい家族本棚を作成
+              </h2>
+              <button
+                onClick={createFamily}
+                disabled={familyLoading}
+                className="w-full rounded bg-blue-600 p-3 text-white disabled:opacity-50"
+              >
+                家族本棚を作成
+              </button>
+            </div>
+
+            <div className="rounded border p-4">
+              <h2 className="mb-3 font-bold">
+                既存の家族本棚に参加
+              </h2>
+
+              <input
+                type="text"
+                placeholder="招待コード"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                className="mb-3 w-full rounded border p-3"
+              />
+
+              <button
+                onClick={joinFamily}
+                disabled={familyLoading}
+                className="w-full rounded bg-green-600 p-3 text-white disabled:opacity-50"
+              >
+                {familyLoading ? "処理中..." : "参加する"}
+              </button>
+            </div>
+          </section>
         )}
 
         <button
@@ -158,14 +226,18 @@ export default function Home() {
           ログアウト
         </button>
 
-        {message && <p className="mt-4 break-words">{message}</p>}
+        {message && (
+          <p className="mt-4 break-words">{message}</p>
+        )}
       </main>
     );
   }
 
   return (
     <main className="mx-auto max-w-md p-8">
-      <h1 className="mb-6 text-2xl font-bold">六花の本棚</h1>
+      <h1 className="mb-6 text-2xl font-bold">
+        六花の本棚
+      </h1>
 
       <input
         type="email"
@@ -197,7 +269,9 @@ export default function Home() {
         新しいアカウントを作成
       </button>
 
-      {message && <p className="mt-4 break-words">{message}</p>}
+      {message && (
+        <p className="mt-4 break-words">{message}</p>
+      )}
     </main>
   );
 }
