@@ -4,6 +4,15 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
+type Book = {
+  id: string;
+  title: string;
+  author: string;
+  publisher: string | null;
+  publication_date: string | null;
+  isbn: string | null;
+};
+
 export default function Home() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -14,6 +23,34 @@ export default function Home() {
   const [inviteCode, setInviteCode] = useState("");
   const [loading, setLoading] = useState(true);
   const [familyLoading, setFamilyLoading] = useState(false);
+
+  const [books, setBooks] = useState<Book[]>([]);
+  const [booksLoading, setBooksLoading] = useState(false);
+  const [bookSaving, setBookSaving] = useState(false);
+
+  const [title, setTitle] = useState("");
+  const [author, setAuthor] = useState("");
+  const [publisher, setPublisher] = useState("");
+  const [publicationDate, setPublicationDate] = useState("");
+  const [isbn, setIsbn] = useState("");
+
+  const loadBooks = async (id: string) => {
+    setBooksLoading(true);
+
+    const { data, error } = await supabase
+      .from("books")
+      .select("id, title, author, publisher, publication_date, isbn")
+      .eq("family_id", id)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setMessage("本の取得に失敗しました：" + error.message);
+    } else {
+      setBooks((data ?? []) as Book[]);
+    }
+
+    setBooksLoading(false);
+  };
 
   const loadFamily = async () => {
     const { data, error } = await supabase
@@ -28,14 +65,19 @@ export default function Home() {
     }
 
     if (data) {
-      setFamilyId(data.family_id);
+      const id = data.family_id;
+      setFamilyId(id);
+
       const family = data.families as unknown as {
         name: string;
       } | null;
+
       setFamilyName(family?.name ?? "");
+      await loadBooks(id);
     } else {
       setFamilyId(null);
       setFamilyName("");
+      setBooks([]);
     }
   };
 
@@ -64,6 +106,7 @@ export default function Home() {
       if (!user) {
         setFamilyId(null);
         setFamilyName("");
+        setBooks([]);
       }
     });
 
@@ -83,6 +126,7 @@ export default function Home() {
     } else {
       setFamilyId(data);
       setFamilyName("六花の本棚");
+      setBooks([]);
       setMessage("家族本棚を作成しました！");
     }
 
@@ -112,6 +156,41 @@ export default function Home() {
     }
 
     setFamilyLoading(false);
+  };
+
+  const addBook = async () => {
+    if (!familyId) return;
+
+    if (!title.trim() || !author.trim()) {
+      setMessage("書名と著者は必須です。");
+      return;
+    }
+
+    setBookSaving(true);
+    setMessage("");
+
+    const { error } = await supabase.from("books").insert({
+      family_id: familyId,
+      title: title.trim(),
+      author: author.trim(),
+      publisher: publisher.trim() || null,
+      publication_date: publicationDate || null,
+      isbn: isbn.trim() || null,
+    });
+
+    if (error) {
+      setMessage("本の登録に失敗しました：" + error.message);
+    } else {
+      setTitle("");
+      setAuthor("");
+      setPublisher("");
+      setPublicationDate("");
+      setIsbn("");
+      setMessage("本を登録しました！");
+      await loadBooks(familyId);
+    }
+
+    setBookSaving(false);
   };
 
   const signUp = async () => {
@@ -154,6 +233,7 @@ export default function Home() {
       setUserEmail(null);
       setFamilyId(null);
       setFamilyName("");
+      setBooks([]);
       setMessage("ログアウトしました。");
     }
   };
@@ -164,22 +244,130 @@ export default function Home() {
 
   if (userEmail) {
     return (
-      <main className="mx-auto max-w-md p-8">
-        <h1 className="mb-4 text-2xl font-bold">
-          六花の本棚
-        </h1>
+      <main className="mx-auto max-w-md space-y-6 p-6">
+        <h1 className="text-2xl font-bold">六花の本棚</h1>
 
-        <p className="mb-4">
+        <p className="text-sm text-gray-600">
           ログイン中：{userEmail}
         </p>
 
         {familyId ? (
-          <section className="rounded border p-4">
-            <h2 className="text-lg font-bold">
-              家族本棚
-            </h2>
-            <p className="mt-2">{familyName}</p>
-          </section>
+          <>
+            <section className="rounded-lg border p-4">
+              <h2 className="text-lg font-bold">家族本棚</h2>
+              <p className="mt-2">{familyName}</p>
+            </section>
+
+            <section className="space-y-3 rounded-lg border p-4">
+              <h2 className="text-lg font-bold">本を登録する</h2>
+
+              <div>
+                <label className="mb-1 block text-sm">書名 *</label>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="本のタイトル"
+                  className="w-full rounded border p-3"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm">著者 *</label>
+                <input
+                  type="text"
+                  value={author}
+                  onChange={(e) => setAuthor(e.target.value)}
+                  placeholder="著者名"
+                  className="w-full rounded border p-3"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm">出版社</label>
+                <input
+                  type="text"
+                  value={publisher}
+                  onChange={(e) => setPublisher(e.target.value)}
+                  placeholder="出版社名"
+                  className="w-full rounded border p-3"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm">出版日</label>
+                <input
+                  type="date"
+                  value={publicationDate}
+                  onChange={(e) => setPublicationDate(e.target.value)}
+                  className="w-full rounded border p-3"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm">ISBN</label>
+                <input
+                  type="text"
+                  value={isbn}
+                  onChange={(e) => setIsbn(e.target.value)}
+                  placeholder="ISBN"
+                  className="w-full rounded border p-3"
+                />
+              </div>
+
+              <button
+                onClick={addBook}
+                disabled={bookSaving}
+                className="w-full rounded bg-blue-600 p-3 text-white disabled:opacity-50"
+              >
+                {bookSaving ? "登録中..." : "本を登録する"}
+              </button>
+            </section>
+
+            <section className="space-y-3">
+              <h2 className="text-lg font-bold">
+                本棚（{books.length}冊）
+              </h2>
+
+              {booksLoading ? (
+                <p>本を読み込み中...</p>
+              ) : books.length === 0 ? (
+                <p className="rounded border p-4 text-gray-500">
+                  まだ本が登録されていません。
+                </p>
+              ) : (
+                books.map((book) => (
+                  <article
+                    key={book.id}
+                    className="rounded-lg border p-4"
+                  >
+                    <h3 className="font-bold">{book.title}</h3>
+                    <p className="mt-1 text-sm text-gray-600">
+                      {book.author}
+                    </p>
+
+                    {book.publisher && (
+                      <p className="mt-1 text-xs text-gray-500">
+                        出版社：{book.publisher}
+                      </p>
+                    )}
+
+                    {book.publication_date && (
+                      <p className="mt-1 text-xs text-gray-500">
+                        出版日：{book.publication_date}
+                      </p>
+                    )}
+
+                    {book.isbn && (
+                      <p className="mt-1 text-xs text-gray-500">
+                        ISBN：{book.isbn}
+                      </p>
+                    )}
+                  </article>
+                ))
+              )}
+            </section>
+          </>
         ) : (
           <section className="space-y-4">
             <div className="rounded border p-4">
@@ -221,30 +409,28 @@ export default function Home() {
 
         <button
           onClick={signOut}
-          className="mt-6 rounded bg-gray-800 px-4 py-2 text-white"
+          className="rounded bg-gray-800 px-4 py-2 text-white"
         >
           ログアウト
         </button>
 
         {message && (
-          <p className="mt-4 break-words">{message}</p>
+          <p className="break-words text-sm">{message}</p>
         )}
       </main>
     );
   }
 
   return (
-    <main className="mx-auto max-w-md p-8">
-      <h1 className="mb-6 text-2xl font-bold">
-        六花の本棚
-      </h1>
+    <main className="mx-auto max-w-md space-y-4 p-8">
+      <h1 className="text-2xl font-bold">六花の本棚</h1>
 
       <input
         type="email"
         placeholder="メールアドレス"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
-        className="mb-3 w-full rounded border p-3"
+        className="w-full rounded border p-3"
       />
 
       <input
@@ -252,12 +438,12 @@ export default function Home() {
         placeholder="パスワード"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
-        className="mb-4 w-full rounded border p-3"
+        className="w-full rounded border p-3"
       />
 
       <button
         onClick={signIn}
-        className="mb-3 w-full rounded bg-blue-600 p-3 text-white"
+        className="w-full rounded bg-blue-600 p-3 text-white"
       >
         ログイン
       </button>
@@ -270,7 +456,7 @@ export default function Home() {
       </button>
 
       {message && (
-        <p className="mt-4 break-words">{message}</p>
+        <p className="break-words text-sm">{message}</p>
       )}
     </main>
   );
