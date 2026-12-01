@@ -193,7 +193,83 @@ export default function Home() {
 
     setBookSaving(false);
   };
+const startEditing = (book: Book) => {
+  setEditingBookId(book.id);
+  setTitle(book.title);
+  setAuthor(book.author);
+  setPublisher(book.publisher ?? "");
+  setPublicationDate(book.publication_date ?? "");
+  setIsbn(book.isbn ?? "");
+  setMessage("");
+};
 
+const cancelEditing = () => {
+  setEditingBookId(null);
+  setTitle("");
+  setAuthor("");
+  setPublisher("");
+  setPublicationDate("");
+  setIsbn("");
+};
+
+const updateBook = async () => {
+  if (!familyId || !editingBookId) return;
+
+  if (!title.trim() || !author.trim()) {
+    setMessage("書名と著者は必須です。");
+    return;
+  }
+
+  setBookSaving(true);
+  setMessage("");
+
+  const { error } = await supabase
+    .from("books")
+    .update({
+      title: title.trim(),
+      author: author.trim(),
+      publisher: publisher.trim() || null,
+      publication_date: publicationDate || null,
+      isbn: isbn.trim() || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", editingBookId)
+    .eq("family_id", familyId);
+
+  if (error) {
+    setMessage("更新に失敗しました：" + error.message);
+  } else {
+    cancelEditing();
+    setMessage("本の情報を更新しました！");
+    await loadBooks(familyId);
+  }
+
+  setBookSaving(false);
+};
+
+const deleteBook = async (book: Book) => {
+  if (!familyId) return;
+
+  const confirmed = window.confirm(
+    `「${book.title}」を削除しますか？`
+  );
+
+  if (!confirmed) return;
+
+  const { error } = await supabase
+    .from("books")
+    .delete()
+    .eq("id", book.id)
+    .eq("family_id", familyId);
+
+  if (error) {
+    setMessage("削除に失敗しました：" + error.message);
+  } else {
+    setMessage("本を削除しました。");
+    await loadBooks(familyId);
+  }
+};
+  
   const signUp = async () => {
     setMessage("登録中...");
 
@@ -316,9 +392,28 @@ export default function Home() {
                 />
               </div>
 
-              <button
-                onClick={addBook}
-                disabled={bookSaving}
+              <div className="space-y-2">
+  <button
+    onClick={editingBookId ? updateBook : addBook}
+    disabled={bookSaving}
+    className="w-full rounded bg-blue-600 p-3 text-white disabled:opacity-50"
+  >
+    {bookSaving
+      ? "保存中..."
+      : editingBookId
+      ? "変更を保存"
+      : "本を登録する"}
+  </button>
+
+  {editingBookId && (
+    <button
+      onClick={cancelEditing}
+      className="w-full rounded border p-3"
+    >
+      編集をキャンセル
+    </button>
+  )}
+</div>
                 className="w-full rounded bg-blue-600 p-3 text-white disabled:opacity-50"
               >
                 {bookSaving ? "登録中..." : "本を登録する"}
