@@ -703,4 +703,198 @@ export default function Home() {
 
                           <div>
                             <label className="mb-1 block text-sm">
-               
+                              コメント（任意）
+                            </label>
+                            <textarea
+                              value={readingComment}
+                              onChange={(e) =>
+                                setReadingComment(e.target.value)
+                              }
+                              placeholder="読んだときの感想など"
+                              className="w-full rounded border bg-white p-3"
+                              rows={3}
+                            />
+                          </div>
+
+                          <button
+                            onClick={saveReadingLog}
+                            disabled={readingLogSaving}
+                            className="w-full rounded bg-green-600 p-3 text-white disabled:opacity-50"
+                          >
+                            {readingLogSaving
+                              ? "保存中..."
+                              : editingReadingLogId
+                              ? "変更を保存"
+                              : "読書記録を登録"}
+                          </button>
+
+                          <button
+                            onClick={resetReadingForm}
+                            className="w-full rounded border bg-white p-3"
+                          >
+                            キャンセル
+                          </button>
+                        </section>
+                      )}
+
+                      <div className="border-t pt-3">
+                        <h4 className="mb-2 text-sm font-bold">
+                          読書履歴（{logs.length}回）
+                        </h4>
+
+                        {logs.length === 0 ? (
+                          <p className="text-sm text-gray-500">
+                            まだ読書履歴がありません。
+                          </p>
+                        ) : (
+                          <div className="space-y-3">
+                            {logs.map((log) => (
+                              <div
+                                key={log.id}
+                                className="rounded bg-gray-50 p-3"
+                              >
+                                <p className="text-sm font-bold">
+                                  {log.read_on}
+                                </p>
+
+                                <p className="mt-1 text-sm text-gray-600">
+                                  {log.reading_method === "read"
+                                    ? "自分で読んだ"
+                                    : "読んでもらった"}
+                                </p>
+
+                                {log.favorite_quote && (
+                                  <div className="mt-2">
+                                    <p className="text-xs font-bold text-gray-500">
+                                      好きな一文
+                                    </p>
+                                    <p className="mt-1 whitespace-pre-wrap text-sm">
+                                      {log.favorite_quote}
+                                    </p>
+                                  </div>
+                                )}
+
+                                {log.comment && (
+                                  <div className="mt-2">
+                                    <p className="text-xs font-bold text-gray-500">
+                                      コメント
+                                    </p>
+                                    <p className="mt-1 whitespace-pre-wrap text-sm">
+                                      {log.comment}
+                                    </p>
+                                  </div>
+                                )}
+
+                                <button
+                                  onClick={() =>
+                                    startEditingReadingLog(log)
+                                  }
+                                  className="mt-2 rounded bg-blue-100 px-3 py-2 text-xs text-blue-800"
+                                >
+                                  この履歴を編集
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })
+              )}
+            </section>
+          </>
+        ) : (
+          <section className="space-y-4">
+            <div className="rounded border p-4">
+              <h2 className="mb-3 font-bold">
+                新しい家族本棚を作成
+              </h2>
+
+              <button
+                onClick={createFamily}
+                disabled={familyLoading}
+                className="w-full rounded bg-blue-600 p-3 text-white disabled:opacity-50"
+              >
+                家族本棚を作成
+              </button>
+            </div>
+
+            <div className="rounded border p-4">
+              <h2 className="mb-3 font-bold">
+                既存の家族本棚に参加
+              </h2>
+
+              <input
+                type="text"
+                placeholder="招待コード"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                className="mb-3 w-full rounded border p-3"
+              />
+
+              <button
+                onClick={joinFamily}
+                disabled={familyLoading}
+                className="w-full rounded bg-green-600 p-3 text-white disabled:opacity-50"
+              >
+                {familyLoading ? "処理中..." : "参加する"}
+              </button>
+            </div>
+          </section>
+        )}
+
+        <button
+          onClick={signOut}
+          className="rounded bg-gray-800 px-4 py-2 text-white"
+        >
+          ログアウト
+        </button>
+
+        {message && (
+          <p className="break-words text-sm">{message}</p>
+        )}
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto max-w-md space-y-4 p-8">
+      <h1 className="text-2xl font-bold">六花の本棚</h1>
+
+      <input
+        type="email"
+        placeholder="メールアドレス"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        className="w-full rounded border p-3"
+      />
+
+      <input
+        type="password"
+        placeholder="パスワード"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        className="w-full rounded border p-3"
+      />
+
+      <button
+        onClick={signIn}
+        className="w-full rounded bg-blue-600 p-3 text-white"
+      >
+        ログイン
+      </button>
+
+      <button
+        onClick={signUp}
+        className="w-full rounded bg-gray-600 p-3 text-white"
+      >
+        新しいアカウントを作成
+      </button>
+
+      {message && (
+        <p className="break-words text-sm">{message}</p>
+      )}
+    </main>
+  );
+}
