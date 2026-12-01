@@ -573,6 +573,41 @@ const startScanner = async () => {
                 />
               </div>
 
+              {!editingBookId && (
+  <div className="space-y-2">
+    <button
+      type="button"
+      onClick={startScanner}
+      className="w-full rounded bg-green-600 p-3 text-white"
+    >
+      ISBNバーコードを読み取る
+    </button>
+
+    {isScannerOpen && (
+      <div className="space-y-2">
+        <video
+          ref={videoRef}
+          className="w-full rounded border"
+          autoPlay
+          muted
+          playsInline
+        />
+
+        <button
+          type="button"
+          onClick={() => setIsScannerOpen(false)}
+          className="w-full rounded border p-3"
+        >
+          カメラを閉じる
+        </button>
+      </div>
+    )}
+
+    {scannerError && (
+      <p className="text-sm text-red-600">{scannerError}</p>
+    )}
+  </div>
+)}
               <div>
                 <label className="mb-1 block text-sm">ISBN</label>
                 <input
