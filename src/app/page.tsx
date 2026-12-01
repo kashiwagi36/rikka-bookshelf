@@ -112,6 +112,51 @@ const startScanner = () => {
     controls?.stop();
   };
 }, [isScannerOpen]);
+  const lookupBookByIsbn = async () => {
+  const cleanIsbn = isbn.replace(/[^0-9Xx]/g, "");
+
+  if (!cleanIsbn) {
+    setMessage("ISBNを入力してください。");
+    return;
+  }
+
+  setMessage("書誌情報を検索中...");
+
+  try {
+    const response = await fetch(
+      `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(cleanIsbn)}`
+    );
+
+    if (!response.ok) {
+      throw new Error("検索に失敗しました。");
+    }
+
+    const data = await response.json();
+    const book = data.items?.[0]?.volumeInfo;
+
+    if (!book) {
+      setMessage("書誌情報が見つかりませんでした。手動で入力してください。");
+      return;
+    }
+
+    setTitle(book.title ?? "");
+    setAuthor(book.authors?.join("、") ?? "");
+    setPublisher(book.publisher ?? "");
+    setPublicationDate(
+      book.publishedDate?.length === 10
+        ? book.publishedDate
+        : book.publishedDate?.length === 7
+        ? `${book.publishedDate}-01`
+        : book.publishedDate?.length === 4
+        ? `${book.publishedDate}-01-01`
+        : ""
+    );
+
+    setMessage("書誌情報を取得しました。内容を確認してください！");
+  } catch {
+    setMessage("書誌情報の取得に失敗しました。手動で入力してください。");
+  }
+};
   const resetBookForm = () => {
     setEditingBookId(null);
     setTitle("");
