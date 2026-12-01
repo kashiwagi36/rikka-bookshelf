@@ -64,7 +64,36 @@ const videoRef = useRef<HTMLVideoElement | null>(null);
   const [readingMethod, setReadingMethod] = useState<"read" | "read_to">("read_to");
   const [favoriteQuote, setFavoriteQuote] = useState("");
   const [readingComment, setReadingComment] = useState("");
+const startScanner = async () => {
+  setScannerError("");
+  setIsScannerOpen(true);
 
+  try {
+    const { BrowserMultiFormatReader } = await import("@zxing/browser");
+    const reader = new BrowserMultiFormatReader();
+
+    if (!videoRef.current) return;
+
+    await reader.decodeFromVideoDevice(
+      undefined,
+      videoRef.current,
+      (result) => {
+        if (result) {
+          const scannedIsbn = result.getText();
+
+          setIsbn(scannedIsbn);
+          setIsScannerOpen(false);
+          setMessage("ISBNを読み取りました！");
+          reader.reset();
+        }
+      }
+    );
+  } catch {
+    setScannerError(
+      "カメラを起動できませんでした。カメラの使用を許可してください。"
+    );
+  }
+};
   const resetBookForm = () => {
     setEditingBookId(null);
     setTitle("");
