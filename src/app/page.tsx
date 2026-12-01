@@ -153,9 +153,14 @@ const startScanner = () => {
     );
 
     setMessage("書誌情報を取得しました。内容を確認してください！");
-  } catch {
-    setMessage("書誌情報の取得に失敗しました。手動で入力してください。");
-  }
+  } catch (error) {
+  console.error("書誌情報取得エラー:", error);
+
+  setMessage(
+    "書誌情報の取得に失敗しました：" +
+      (error instanceof Error ? error.message : String(error))
+  );
+}
 };
   const resetBookForm = () => {
     setEditingBookId(null);
