@@ -68,6 +68,50 @@ const startScanner = () => {
   setScannerError("");
   setIsScannerOpen(true);
 };
+  useEffect(() => {
+  if (!isScannerOpen || !videoRef.current) return;
+
+  let cancelled = false;
+  let controls: { stop: () => void } | undefined;
+
+  const startCamera = async () => {
+    try {
+      const { BrowserMultiFormatReader } = await import("@zxing/browser");
+      const reader = new BrowserMultiFormatReader();
+
+      const scannerControls = await reader.decodeFromVideoDevice(
+        undefined,
+        videoRef.current!,
+        (result) => {
+          if (result && !cancelled) {
+            setIsbn(result.getText());
+            setIsScannerOpen(false);
+            setMessage("ISBNを読み取りました！");
+          }
+        }
+      );
+
+      if (cancelled) {
+        scannerControls.stop();
+      } else {
+        controls = scannerControls;
+      }
+    } catch {
+      if (!cancelled) {
+        setScannerError(
+          "カメラを起動できませんでした。カメラの使用を許可してください。"
+        );
+      }
+    }
+  };
+
+  startCamera();
+
+  return () => {
+    cancelled = true;
+    controls?.stop();
+  };
+}, [isScannerOpen]);
   const resetBookForm = () => {
     setEditingBookId(null);
     setTitle("");
