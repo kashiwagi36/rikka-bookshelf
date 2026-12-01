@@ -681,6 +681,13 @@ const startScanner = () => {
                   placeholder="ISBN"
                   className="w-full rounded border p-3"
                 />
+             <button
+  type="button"
+  onClick={lookupBookByIsbn}
+  className="mt-2 w-full rounded bg-green-600 p-3 text-white"
+>
+  ISBNから書誌情報を取得
+</button> 
               </div>
 
               <div className="space-y-2">
