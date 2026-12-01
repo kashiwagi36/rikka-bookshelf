@@ -128,8 +128,11 @@ const startScanner = () => {
     );
 
     if (!response.ok) {
-      throw new Error("検索に失敗しました。");
-    }
+  const errorText = await response.text();
+  throw new Error(
+    `HTTP ${response.status}: ${response.statusText} / ${errorText}`
+  );
+}
 
     const data = await response.json();
     const book = data.items?.[0]?.volumeInfo;
