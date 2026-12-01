@@ -84,7 +84,6 @@ const startScanner = async () => {
           setIsbn(scannedIsbn);
           setIsScannerOpen(false);
           setMessage("ISBNを読み取りました！");
-          reader.reset();
         }
       }
     );
