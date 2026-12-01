@@ -13,6 +13,23 @@ type Book = {
   isbn: string | null;
 };
 
+type ReadingLog = {
+  id: string;
+  book_id: string;
+  read_on: string;
+  reading_method: "read" | "read_to";
+  favorite_quote: string | null;
+  comment: string | null;
+};
+
+const getToday = () => {
+  const now = new Date();
+  const offset = now.getTimezoneOffset();
+  return new Date(now.getTime() - offset * 60000)
+    .toISOString()
+    .slice(0, 10);
+};
+
 export default function Home() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,6 +52,16 @@ export default function Home() {
   const [isbn, setIsbn] = useState("");
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
 
+  const [readingLogs, setReadingLogs] = useState<ReadingLog[]>([]);
+  const [readingFormBookId, setReadingFormBookId] = useState<string | null>(null);
+  const [readingLogSaving, setReadingLogSaving] = useState(false);
+  const [editingReadingLogId, setEditingReadingLogId] = useState<string | null>(null);
+
+  const [readOn, setReadOn] = useState(getToday());
+  const [readingMethod, setReadingMethod] = useState<"read" | "read_to">("read_to");
+  const [favoriteQuote, setFavoriteQuote] = useState("");
+  const [readingComment, setReadingComment] = useState("");
+
   const resetBookForm = () => {
     setEditingBookId(null);
     setTitle("");
@@ -42,6 +69,35 @@ export default function Home() {
     setPublisher("");
     setPublicationDate("");
     setIsbn("");
+  };
+
+  const resetReadingForm = () => {
+    setReadingFormBookId(null);
+    setEditingReadingLogId(null);
+    setReadOn(getToday());
+    setReadingMethod("read_to");
+    setFavoriteQuote("");
+    setReadingComment("");
+  };
+
+  const loadReadingLogs = async (id: string, bookIds: string[]) => {
+    if (bookIds.length === 0) {
+      setReadingLogs([]);
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from("reading_logs")
+      .select("id, book_id, read_on, reading_method, favorite_quote, comment")
+      .eq("family_id", id)
+      .in("book_id", bookIds)
+      .order("read_on", { ascending: false });
+
+    if (error) {
+      setMessage("読書履歴の取得に失敗しました：" + error.message);
+    } else {
+      setReadingLogs((data ?? []) as ReadingLog[]);
+    }
   };
 
   const loadBooks = async (id: string) => {
@@ -56,7 +112,9 @@ export default function Home() {
     if (error) {
       setMessage("本の取得に失敗しました：" + error.message);
     } else {
-      setBooks((data ?? []) as Book[]);
+      const loadedBooks = (data ?? []) as Book[];
+      setBooks(loadedBooks);
+      await loadReadingLogs(id, loadedBooks.map((book) => book.id));
     }
 
     setBooksLoading(false);
@@ -88,6 +146,7 @@ export default function Home() {
       setFamilyId(null);
       setFamilyName("");
       setBooks([]);
+      setReadingLogs([]);
     }
   };
 
@@ -117,7 +176,9 @@ export default function Home() {
         setFamilyId(null);
         setFamilyName("");
         setBooks([]);
+        setReadingLogs([]);
         resetBookForm();
+        resetReadingForm();
       }
     });
 
@@ -138,6 +199,7 @@ export default function Home() {
       setFamilyId(data);
       setFamilyName("六花の本棚");
       setBooks([]);
+      setReadingLogs([]);
       setMessage("家族本棚を作成しました！");
     }
 
@@ -272,10 +334,96 @@ export default function Home() {
       if (editingBookId === book.id) {
         resetBookForm();
       }
+      if (readingFormBookId === book.id) {
+        resetReadingForm();
+      }
 
       setMessage("本を削除しました。");
       await loadBooks(familyId);
     }
+  };
+
+  const openReadingForm = (bookId: string) => {
+    resetReadingForm();
+    setReadingFormBookId(bookId);
+    setMessage("");
+  };
+
+  const startEditingReadingLog = (log: ReadingLog) => {
+    setReadingFormBookId(log.book_id);
+    setEditingReadingLogId(log.id);
+    setReadOn(log.read_on);
+    setReadingMethod(log.reading_method);
+    setFavoriteQuote(log.favorite_quote ?? "");
+    setReadingComment(log.comment ?? "");
+    setMessage("");
+  };
+
+  const saveReadingLog = async () => {
+    if (!familyId || !readingFormBookId) return;
+
+    if (!readOn) {
+      setMessage("読了日を入力してください。");
+      return;
+    }
+
+    setReadingLogSaving(true);
+    setMessage("");
+
+    const { data: userData, error: userError } =
+      await supabase.auth.getUser();
+
+    if (userError || !userData.user) {
+      setMessage("ログイン情報を取得できませんでした。");
+      setReadingLogSaving(false);
+      return;
+    }
+
+    const values = {
+      family_id: familyId,
+      book_id: readingFormBookId,
+      read_on: readOn,
+      reading_method: readingMethod,
+      favorite_quote: favoriteQuote.trim() || null,
+      comment: readingComment.trim() || null,
+    };
+
+    if (editingReadingLogId) {
+      const { data, error } = await supabase
+        .from("reading_logs")
+        .update({
+          ...values,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", editingReadingLogId)
+        .eq("family_id", familyId)
+        .select("id");
+
+      if (error) {
+        setMessage("読書履歴の更新に失敗しました：" + error.message);
+      } else if (!data || data.length === 0) {
+        setMessage("更新できませんでした。権限または対象の履歴を確認してください。");
+      } else {
+        resetReadingForm();
+        setMessage("読書履歴を更新しました！");
+        await loadBooks(familyId);
+      }
+    } else {
+      const { error } = await supabase.from("reading_logs").insert({
+        ...values,
+        recorded_by: userData.user.id,
+      });
+
+      if (error) {
+        setMessage("読書履歴の登録に失敗しました：" + error.message);
+      } else {
+        resetReadingForm();
+        setMessage("読書履歴を登録しました！");
+        await loadBooks(familyId);
+      }
+    }
+
+    setReadingLogSaving(false);
   };
 
   const signUp = async () => {
@@ -319,7 +467,9 @@ export default function Home() {
       setFamilyId(null);
       setFamilyName("");
       setBooks([]);
+      setReadingLogs([]);
       resetBookForm();
+      resetReadingForm();
       setMessage("ログアウトしました。");
     }
   };
@@ -439,146 +589,118 @@ export default function Home() {
                   まだ本が登録されていません。
                 </p>
               ) : (
-                books.map((book) => (
-                  <article
-                    key={book.id}
-                    className="rounded-lg border p-4"
-                  >
-                    <h3 className="font-bold">{book.title}</h3>
+                books.map((book) => {
+                  const logs = readingLogs.filter(
+                    (log) => log.book_id === book.id
+                  );
 
-                    <p className="mt-1 text-sm text-gray-600">
-                      {book.author}
-                    </p>
+                  return (
+                    <article
+                      key={book.id}
+                      className="space-y-3 rounded-lg border p-4"
+                    >
+                      <div>
+                        <h3 className="font-bold">{book.title}</h3>
 
-                    {book.publisher && (
-                      <p className="mt-1 text-xs text-gray-500">
-                        出版社：{book.publisher}
-                      </p>
-                    )}
+                        <p className="mt-1 text-sm text-gray-600">
+                          {book.author}
+                        </p>
 
-                    {book.publication_date && (
-                      <p className="mt-1 text-xs text-gray-500">
-                        出版日：{book.publication_date}
-                      </p>
-                    )}
+                        {book.publisher && (
+                          <p className="mt-1 text-xs text-gray-500">
+                            出版社：{book.publisher}
+                          </p>
+                        )}
 
-                    {book.isbn && (
-                      <p className="mt-1 text-xs text-gray-500">
-                        ISBN：{book.isbn}
-                      </p>
-                    )}
+                        {book.publication_date && (
+                          <p className="mt-1 text-xs text-gray-500">
+                            出版日：{book.publication_date}
+                          </p>
+                        )}
 
-                    <div className="mt-3 flex gap-2">
-                      <button
-                        onClick={() => startEditing(book)}
-                        className="rounded bg-blue-100 px-4 py-2 text-sm text-blue-800"
-                      >
-                        編集
-                      </button>
+                        {book.isbn && (
+                          <p className="mt-1 text-xs text-gray-500">
+                            ISBN：{book.isbn}
+                          </p>
+                        )}
+                      </div>
 
-                      <button
-                        onClick={() => deleteBook(book)}
-                        className="rounded bg-red-100 px-4 py-2 text-sm text-red-800"
-                      >
-                        削除
-                      </button>
-                    </div>
-                  </article>
-                ))
-              )}
-            </section>
-          </>
-        ) : (
-          <section className="space-y-4">
-            <div className="rounded border p-4">
-              <h2 className="mb-3 font-bold">
-                新しい家族本棚を作成
-              </h2>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => startEditing(book)}
+                          className="rounded bg-blue-100 px-4 py-2 text-sm text-blue-800"
+                        >
+                          編集
+                        </button>
 
-              <button
-                onClick={createFamily}
-                disabled={familyLoading}
-                className="w-full rounded bg-blue-600 p-3 text-white disabled:opacity-50"
-              >
-                家族本棚を作成
-              </button>
-            </div>
+                        <button
+                          onClick={() => deleteBook(book)}
+                          className="rounded bg-red-100 px-4 py-2 text-sm text-red-800"
+                        >
+                          削除
+                        </button>
 
-            <div className="rounded border p-4">
-              <h2 className="mb-3 font-bold">
-                既存の家族本棚に参加
-              </h2>
+                        <button
+                          onClick={() => openReadingForm(book.id)}
+                          className="rounded bg-green-100 px-4 py-2 text-sm text-green-800"
+                        >
+                          読書記録を追加
+                        </button>
+                      </div>
 
-              <input
-                type="text"
-                placeholder="招待コード"
-                value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value)}
-                className="mb-3 w-full rounded border p-3"
-              />
+                      {readingFormBookId === book.id && (
+                        <section className="space-y-3 rounded-lg bg-gray-50 p-3">
+                          <h4 className="font-bold">
+                            {editingReadingLogId
+                              ? "読書記録を編集"
+                              : "読書記録を追加"}
+                          </h4>
 
-              <button
-                onClick={joinFamily}
-                disabled={familyLoading}
-                className="w-full rounded bg-green-600 p-3 text-white disabled:opacity-50"
-              >
-                {familyLoading ? "処理中..." : "参加する"}
-              </button>
-            </div>
-          </section>
-        )}
+                          <div>
+                            <label className="mb-1 block text-sm">
+                              読了日 *
+                            </label>
+                            <input
+                              type="date"
+                              value={readOn}
+                              onChange={(e) => setReadOn(e.target.value)}
+                              className="w-full rounded border bg-white p-3"
+                            />
+                          </div>
 
-        <button
-          onClick={signOut}
-          className="rounded bg-gray-800 px-4 py-2 text-white"
-        >
-          ログアウト
-        </button>
+                          <div>
+                            <label className="mb-1 block text-sm">
+                              読み方
+                            </label>
+                            <select
+                              value={readingMethod}
+                              onChange={(e) =>
+                                setReadingMethod(
+                                  e.target.value as "read" | "read_to"
+                                )
+                              }
+                              className="w-full rounded border bg-white p-3"
+                            >
+                              <option value="read">自分で読んだ</option>
+                              <option value="read_to">読んでもらった</option>
+                            </select>
+                          </div>
 
-        {message && (
-          <p className="break-words text-sm">{message}</p>
-        )}
-      </main>
-    );
-  }
+                          <div>
+                            <label className="mb-1 block text-sm">
+                              好きな一文（任意）
+                            </label>
+                            <textarea
+                              value={favoriteQuote}
+                              onChange={(e) =>
+                                setFavoriteQuote(e.target.value)
+                              }
+                              placeholder="心に残った一文"
+                              className="w-full rounded border bg-white p-3"
+                              rows={3}
+                            />
+                          </div>
 
-  return (
-    <main className="mx-auto max-w-md space-y-4 p-8">
-      <h1 className="text-2xl font-bold">六花の本棚</h1>
-
-      <input
-        type="email"
-        placeholder="メールアドレス"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        className="w-full rounded border p-3"
-      />
-
-      <input
-        type="password"
-        placeholder="パスワード"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        className="w-full rounded border p-3"
-      />
-
-      <button
-        onClick={signIn}
-        className="w-full rounded bg-blue-600 p-3 text-white"
-      >
-        ログイン
-      </button>
-
-      <button
-        onClick={signUp}
-        className="w-full rounded bg-gray-600 p-3 text-white"
-      >
-        新しいアカウントを作成
-      </button>
-
-      {message && (
-        <p className="break-words text-sm">{message}</p>
-      )}
-    </main>
-  );
-}
+                          <div>
+                            <label className="mb-1 block text-sm">
+               
