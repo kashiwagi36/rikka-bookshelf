@@ -50,6 +50,9 @@ export default function Home() {
   const [publisher, setPublisher] = useState("");
   const [publicationDate, setPublicationDate] = useState("");
   const [isbn, setIsbn] = useState("");
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+const [scannerError, setScannerError] = useState("");
+const videoRef = useRef<HTMLVideoElement | null>(null);
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
 
   const [readingLogs, setReadingLogs] = useState<ReadingLog[]>([]);
