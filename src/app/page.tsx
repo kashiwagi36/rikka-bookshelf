@@ -35,6 +35,15 @@ export default function Home() {
   const [isbn, setIsbn] = useState("");
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
 
+  const resetBookForm = () => {
+    setEditingBookId(null);
+    setTitle("");
+    setAuthor("");
+    setPublisher("");
+    setPublicationDate("");
+    setIsbn("");
+  };
+
   const loadBooks = async (id: string) => {
     setBooksLoading(true);
 
@@ -108,6 +117,7 @@ export default function Home() {
         setFamilyId(null);
         setFamilyName("");
         setBooks([]);
+        resetBookForm();
       }
     });
 
@@ -182,94 +192,92 @@ export default function Home() {
     if (error) {
       setMessage("本の登録に失敗しました：" + error.message);
     } else {
-      setTitle("");
-      setAuthor("");
-      setPublisher("");
-      setPublicationDate("");
-      setIsbn("");
+      resetBookForm();
       setMessage("本を登録しました！");
       await loadBooks(familyId);
     }
 
     setBookSaving(false);
   };
-const startEditing = (book: Book) => {
-  setEditingBookId(book.id);
-  setTitle(book.title);
-  setAuthor(book.author);
-  setPublisher(book.publisher ?? "");
-  setPublicationDate(book.publication_date ?? "");
-  setIsbn(book.isbn ?? "");
-  setMessage("");
-};
 
-const cancelEditing = () => {
-  setEditingBookId(null);
-  setTitle("");
-  setAuthor("");
-  setPublisher("");
-  setPublicationDate("");
-  setIsbn("");
-};
+  const startEditing = (book: Book) => {
+    setEditingBookId(book.id);
+    setTitle(book.title);
+    setAuthor(book.author);
+    setPublisher(book.publisher ?? "");
+    setPublicationDate(book.publication_date ?? "");
+    setIsbn(book.isbn ?? "");
+    setMessage("");
+  };
 
-const updateBook = async () => {
-  if (!familyId || !editingBookId) return;
+  const updateBook = async () => {
+    if (!familyId || !editingBookId) return;
 
-  if (!title.trim() || !author.trim()) {
-    setMessage("書名と著者は必須です。");
-    return;
-  }
+    if (!title.trim() || !author.trim()) {
+      setMessage("書名と著者は必須です。");
+      return;
+    }
 
-  setBookSaving(true);
-  setMessage("");
+    setBookSaving(true);
+    setMessage("");
 
-  const { error } = await supabase
-    .from("books")
-    .update({
-      title: title.trim(),
-      author: author.trim(),
-      publisher: publisher.trim() || null,
-      publication_date: publicationDate || null,
-      isbn: isbn.trim() || null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", editingBookId)
-    .eq("family_id", familyId);
+    const { data, error } = await supabase
+      .from("books")
+      .update({
+        title: title.trim(),
+        author: author.trim(),
+        publisher: publisher.trim() || null,
+        publication_date: publicationDate || null,
+        isbn: isbn.trim() || null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", editingBookId)
+      .eq("family_id", familyId)
+      .select("id");
 
-  if (error) {
-    setMessage("更新に失敗しました：" + error.message);
-  } else {
-    cancelEditing();
-    setMessage("本の情報を更新しました！");
-    await loadBooks(familyId);
-  }
+    if (error) {
+      setMessage("更新に失敗しました：" + error.message);
+    } else if (!data || data.length === 0) {
+      setMessage("更新できませんでした。権限または対象の本を確認してください。");
+    } else {
+      resetBookForm();
+      setMessage("本の情報を更新しました！");
+      await loadBooks(familyId);
+    }
 
-  setBookSaving(false);
-};
+    setBookSaving(false);
+  };
 
-const deleteBook = async (book: Book) => {
-  if (!familyId) return;
+  const deleteBook = async (book: Book) => {
+    if (!familyId) return;
 
-  const confirmed = window.confirm(
-    `「${book.title}」を削除しますか？`
-  );
+    const confirmed = window.confirm(
+      `「${book.title}」を削除しますか？`
+    );
 
-  if (!confirmed) return;
+    if (!confirmed) return;
 
-  const { error } = await supabase
-    .from("books")
-    .delete()
-    .eq("id", book.id)
-    .eq("family_id", familyId);
+    const { data, error } = await supabase
+      .from("books")
+      .delete()
+      .eq("id", book.id)
+      .eq("family_id", familyId)
+      .select("id");
 
-  if (error) {
-    setMessage("削除に失敗しました：" + error.message);
-  } else {
-    setMessage("本を削除しました。");
-    await loadBooks(familyId);
-  }
-};
-  
+    if (error) {
+      setMessage("削除に失敗しました：" + error.message);
+    } else if (!data || data.length === 0) {
+      setMessage("削除できませんでした。権限または対象の本を確認してください。");
+    } else {
+      if (editingBookId === book.id) {
+        resetBookForm();
+      }
+
+      setMessage("本を削除しました。");
+      await loadBooks(familyId);
+    }
+  };
+
   const signUp = async () => {
     setMessage("登録中...");
 
@@ -311,6 +319,7 @@ const deleteBook = async (book: Book) => {
       setFamilyId(null);
       setFamilyName("");
       setBooks([]);
+      resetBookForm();
       setMessage("ログアウトしました。");
     }
   };
@@ -336,7 +345,9 @@ const deleteBook = async (book: Book) => {
             </section>
 
             <section className="space-y-3 rounded-lg border p-4">
-              <h2 className="text-lg font-bold">本を登録する</h2>
+              <h2 className="text-lg font-bold">
+                {editingBookId ? "本の情報を編集" : "本を登録する"}
+              </h2>
 
               <div>
                 <label className="mb-1 block text-sm">書名 *</label>
@@ -393,31 +404,27 @@ const deleteBook = async (book: Book) => {
               </div>
 
               <div className="space-y-2">
-  <button
-    onClick={editingBookId ? updateBook : addBook}
-    disabled={bookSaving}
-    className="w-full rounded bg-blue-600 p-3 text-white disabled:opacity-50"
-  >
-    {bookSaving
-      ? "保存中..."
-      : editingBookId
-      ? "変更を保存"
-      : "本を登録する"}
-  </button>
+                <button
+                  onClick={editingBookId ? updateBook : addBook}
+                  disabled={bookSaving}
+                  className="w-full rounded bg-blue-600 p-3 text-white disabled:opacity-50"
+                >
+                  {bookSaving
+                    ? "保存中..."
+                    : editingBookId
+                    ? "変更を保存"
+                    : "本を登録する"}
+                </button>
 
-  {editingBookId && (
-    <button
-      onClick={cancelEditing}
-      className="w-full rounded border p-3"
-    >
-      編集をキャンセル
-    </button>
-  )}
-</div>
-                className="w-full rounded bg-blue-600 p-3 text-white disabled:opacity-50"
-              >
-                {bookSaving ? "登録中..." : "本を登録する"}
-              </button>
+                {editingBookId && (
+                  <button
+                    onClick={resetBookForm}
+                    className="w-full rounded border p-3"
+                  >
+                    編集をキャンセル
+                  </button>
+                )}
+              </div>
             </section>
 
             <section className="space-y-3">
@@ -438,6 +445,7 @@ const deleteBook = async (book: Book) => {
                     className="rounded-lg border p-4"
                   >
                     <h3 className="font-bold">{book.title}</h3>
+
                     <p className="mt-1 text-sm text-gray-600">
                       {book.author}
                     </p>
@@ -459,6 +467,22 @@ const deleteBook = async (book: Book) => {
                         ISBN：{book.isbn}
                       </p>
                     )}
+
+                    <div className="mt-3 flex gap-2">
+                      <button
+                        onClick={() => startEditing(book)}
+                        className="rounded bg-blue-100 px-4 py-2 text-sm text-blue-800"
+                      >
+                        編集
+                      </button>
+
+                      <button
+                        onClick={() => deleteBook(book)}
+                        className="rounded bg-red-100 px-4 py-2 text-sm text-red-800"
+                      >
+                        削除
+                      </button>
+                    </div>
                   </article>
                 ))
               )}
@@ -470,6 +494,7 @@ const deleteBook = async (book: Book) => {
               <h2 className="mb-3 font-bold">
                 新しい家族本棚を作成
               </h2>
+
               <button
                 onClick={createFamily}
                 disabled={familyLoading}
