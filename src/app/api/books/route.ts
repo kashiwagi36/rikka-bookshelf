@@ -41,6 +41,7 @@ export async function GET(request: Request) {
     }
 
     const book = data.items?.[0]?.volumeInfo;
+    console.log("Google Books画像情報:", book?.imageLinks);
 
     // Google Booksで出版社が空欄の場合、NDLサーチで補完
     if (book && !book.publisher) {
