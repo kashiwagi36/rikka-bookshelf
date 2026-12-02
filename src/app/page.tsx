@@ -754,8 +754,21 @@ const startScanner = () => {
                       key={book.id}
                       className="space-y-3 rounded-lg border p-4"
                     >
-                      <div>
-                        <h3 className="font-bold">{book.title}</h3>
+                     <div className="flex gap-3">
+  {book.cover_url ? (
+    <img
+      src={book.cover_url}
+      alt={`${book.title}の表紙`}
+      className="h-32 w-24 rounded object-cover"
+    />
+  ) : (
+    <div className="flex h-32 w-24 items-center justify-center rounded bg-gray-100 text-xs text-gray-400">
+      表紙なし
+    </div>
+  )}
+
+  <div className="min-w-0">
+    <h3 className="font-bold">{book.title}</h3>
 
                         <p className="mt-1 text-sm text-gray-600">
                           {book.author}
