@@ -476,36 +476,61 @@ export default function Home() {
   };
 
   // お気に入り・作者別ベストを切り替え
-  const toggleBookFavorite = async (
-    book: Book,
-    field: "is_favorite" | "is_author_best"
-  ) => {
-    if (!familyId) return;
+const toggleBookFavorite = async (
+  book: Book,
+  field: "is_favorite" | "is_author_best"
+) => {
+  if (!familyId) return;
 
-    const updates =
-      field === "is_favorite"
-        ? { is_favorite: !book.is_favorite }
-        : { is_author_best: !book.is_author_best };
+  const nextValue = !book[field];
 
-    const { data, error } = await supabase
+  // 同じ著者の既存の作者別ベストを解除
+  if (field === "is_author_best" && nextValue) {
+    const { error: clearError } = await supabase
       .from("books")
       .update({
-        ...updates,
+        is_author_best: false,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", book.id)
       .eq("family_id", familyId)
-      .select("id");
+      .eq("author", book.author)
+      .eq("is_author_best", true)
+      .neq("id", book.id);
 
-    if (error) {
-      setMessage("お気に入りの更新に失敗しました：" + error.message);
-    } else if (!data || data.length === 0) {
-      setMessage("更新できませんでした。");
-    } else {
-      setMessage("お気に入りを更新しました！");
-      await loadBooks(familyId);
+    if (clearError) {
+      setMessage(
+        "既存の作者別ベストの解除に失敗しました：" +
+          clearError.message
+      );
+      return;
     }
-  };
+  }
+
+  const { data, error } = await supabase
+    .from("books")
+    .update({
+      [field]: nextValue,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", book.id)
+    .eq("family_id", familyId)
+    .select("id");
+
+  if (error) {
+    setMessage("お気に入りの更新に失敗しました：" + error.message);
+  } else if (!data || data.length === 0) {
+    setMessage("更新できませんでした。");
+  } else {
+    setMessage(
+      field === "is_author_best"
+        ? "作者別ベストを更新しました！"
+        : "六花の100冊を更新しました！"
+    );
+
+    await loadBooks(familyId);
+  }
+};
+
 
   // 本を削除
   const deleteBook = async (book: Book) => {
