@@ -382,6 +382,7 @@ const startScanner = () => {
     setPublisher(book.publisher ?? "");
     setPublicationDate(book.publication_date ?? "");
     setIsbn(book.isbn ?? "");
+    setCoverUrl(book.cover_url ?? "");
     setMessage("");
   };
 
