@@ -361,6 +361,7 @@ const startScanner = () => {
       publisher: publisher.trim() || null,
       publication_date: publicationDate || null,
       isbn: isbn.trim() || null,
+      cover_url: coverUrl || null,
     });
 
     if (error) {
