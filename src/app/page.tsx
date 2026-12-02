@@ -217,7 +217,7 @@ const startScanner = () => {
 
     const { data, error } = await supabase
       .from("books")
-      .select("id, title, author, publisher, publication_date, isbn")
+      .select("id, title, author, publisher, publication_date, isbn, cover_url")
       .eq("family_id", id)
       .order("created_at", { ascending: false });
 
