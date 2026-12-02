@@ -3,7 +3,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import styles from "./shelf.module.css";
 
+type Master = { id: string; name: string };
 type Book = {
   id: string;
   title: string;
@@ -12,12 +14,12 @@ type Book = {
   publication_date: string | null;
   isbn: string | null;
   cover_url: string | null;
+  label_id: string | null;
   is_favorite: boolean;
-  is_author_best: boolean;
   favorite_reason: string | null;
+  created_at: string;
 };
-
-type ReadingLog = {
+type Log = {
   id: string;
   book_id: string;
   read_on: string;
@@ -25,1231 +27,1520 @@ type ReadingLog = {
   favorite_quote: string | null;
   comment: string | null;
 };
-
-const getToday = () => {
-  const now = new Date();
-  const offset = now.getTimezoneOffset();
-
-  return new Date(now.getTime() - offset * 60000)
-    .toISOString()
-    .slice(0, 10);
+type Link = { book_id: string; author_id: string };
+type GenreLink = { book_id: string; genre_id: string };
+type Alias = { author_id: string; name: string };
+type Volume = {
+  title?: string;
+  authors?: string[];
+  publisher?: string;
+  publishedDate?: string;
+  imageLinks?: {
+    thumbnail?: string;
+    smallThumbnail?: string;
+  };
+  industryIdentifiers?: {
+    type: string;
+    identifier: string;
+  }[];
 };
 
+const today = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10);
+
+const age = (d: string) =>
+  Number(d.slice(0, 4)) - 2026 -
+  (d.slice(5) < "11-04" ? 1 : 0);
+
+const norm = (s: string) =>
+  s.normalize("NFKC").toLowerCase().replace(/[\s・]/g, "");
+
+const empty = {
+  title: "",
+  author: "",
+  publisher: "",
+  publication_date: "",
+  isbn: "",
+  cover_url: "",
+  favorite_reason: "",
+  label_id: "",
+};
+
+const blankLog = () => ({
+  read_on: today(),
+  reading_method: "read_to" as "read" | "read_to",
+  favorite_quote: "",
+  comment: "",
+});
+
 export default function Home() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [message, setMessage] = useState("");
+  const [email, E] = useState("");
+  const [password, P] = useState("");
+  const [user, U] = useState("");
+  const [family, F] = useState("");
+  const [familyName, FN] = useState("");
+  const [invite, I] = useState("");
+  const [message, M] = useState("");
+  const [loading, L] = useState(true);
+  const [busy, B] = useState(false);
 
-  const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [familyId, setFamilyId] = useState<string | null>(null);
-  const [familyName, setFamilyName] = useState("");
-  const [inviteCode, setInviteCode] = useState("");
+  const [books, SB] = useState<Book[]>([]);
+  const [logs, SL] = useState<Log[]>([]);
+  const [authors, SA] = useState<Master[]>([]);
+  const [genres, SG] = useState<Master[]>([]);
+  const [labels, ST] = useState<Master[]>([]);
+  const [links, SK] = useState<Link[]>([]);
+  const [gl, SGL] = useState<GenreLink[]>([]);
+  const [best, SBest] = useState<Link[]>([]);
+  const [aliases, SAl] = useState<Alias[]>([]);
 
-  const [loading, setLoading] = useState(true);
-  const [familyLoading, setFamilyLoading] = useState(false);
+  const [view, V] = useState("shelf");
+  const [selected, S] = useState("");
+  const [edit, ED] = useState("");
+  const [form, SF] = useState(empty);
+  const [authorIds, AI] = useState<string[]>([]);
+  const [genreIds, GI] = useState<string[]>([]);
+  const [newAuthor, NA] = useState("");
+  const [newGenre, NG] = useState("");
+  const [newLabel, NL] = useState("");
+  const [alias, AL] = useState("");
+  const [aliasAuthor, AA] = useState("");
 
-  const [books, setBooks] = useState<Book[]>([]);
-  const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
-const [gridColumns, setGridColumns] = useState(2);
-  const [booksLoading, setBooksLoading] = useState(false);
-  const [bookSaving, setBookSaving] = useState(false);
+  const [cols, C] = useState(2);
+  const [query, Q] = useState("");
+  const [af, AF] = useState("");
+  const [pf, PF] = useState("");
+  const [gf, GF] = useState("");
+  const [lf, LF] = useState("");
+  const [yf, YF] = useState("");
+  const [ag, AG] = useState("");
+  const [sort, SO] = useState("new");
 
-  const [title, setTitle] = useState("");
-  const [author, setAuthor] = useState("");
-  const [publisher, setPublisher] = useState("");
-  const [publicationDate, setPublicationDate] = useState("");
-  const [isbn, setIsbn] = useState("");
-  const [coverUrl, setCoverUrl] = useState("");
+  const [search, SS] = useState("");
+  const [results, SR] = useState<Volume[]>([]);
+  const [scanner, SC] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
+  const [logEdit, LE] = useState<string | null>(null);
+  const [logForm, LFo] = useState(blankLog());
 
-  const [isScannerOpen, setIsScannerOpen] = useState(false);
-  const [scannerError, setScannerError] = useState("");
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const book = books.find((b) => b.id === selected);
 
-  const [editingBookId, setEditingBookId] = useState<string | null>(null);
+  const change = (key: keyof typeof empty, value: string) =>
+    SF((f) => ({ ...f, [key]: value }));
 
-  const [readingLogs, setReadingLogs] = useState<ReadingLog[]>([]);
-  const [readingFormBookId, setReadingFormBookId] = useState<string | null>(
-    null
-  );
-  const [readingLogSaving, setReadingLogSaving] = useState(false);
-  const [editingReadingLogId, setEditingReadingLogId] = useState<string | null>(
-    null
-  );
+  // 家族本棚のデータ取得
+  async function load(id: string) {
+    const tables = [
+      "books",
+      "reading_logs",
+      "authors",
+      "genres",
+      "labels",
+      "book_authors",
+      "book_genres",
+      "author_best_books",
+      "author_aliases",
+    ];
 
-  const [readOn, setReadOn] = useState(getToday());
-  const [readingMethod, setReadingMethod] = useState<"read" | "read_to">(
-    "read_to"
-  );
-  const [favoriteQuote, setFavoriteQuote] = useState("");
-  const [readingComment, setReadingComment] = useState("");
-
-  // ISBNスキャナー
-  const startScanner = () => {
-    setScannerError("");
-    setIsScannerOpen(true);
-  };
-
-  useEffect(() => {
-    if (!isScannerOpen || !videoRef.current) return;
-
-    let cancelled = false;
-    let controls: { stop: () => void } | undefined;
-
-    const startCamera = async () => {
-      try {
-        const { BrowserMultiFormatReader } = await import("@zxing/browser");
-        const reader = new BrowserMultiFormatReader();
-
-        const scannerControls = await reader.decodeFromVideoDevice(
-          undefined,
-          videoRef.current!,
-          (result) => {
-            if (result && !cancelled) {
-              setIsbn(result.getText());
-              setIsScannerOpen(false);
-              setMessage("ISBNを読み取りました！");
-            }
-          }
-        );
-
-        if (cancelled) {
-          scannerControls.stop();
-        } else {
-          controls = scannerControls;
-        }
-      } catch {
-        if (!cancelled) {
-          setScannerError(
-            "カメラを起動できませんでした。カメラの使用を許可してください。"
-          );
-        }
-      }
-    };
-
-    startCamera();
-
-    return () => {
-      cancelled = true;
-      controls?.stop();
-    };
-  }, [isScannerOpen]);
-
-  // ISBNから書誌情報を取得
-  const lookupBookByIsbn = async () => {
-    const cleanIsbn = isbn.replace(/[^0-9Xx]/g, "");
-
-    if (!cleanIsbn) {
-      setMessage("ISBNを入力してください。");
-      return;
-    }
-
-    setMessage("書誌情報を検索中...");
-
-    try {
-      const response = await fetch(
-        `/api/books?isbn=${encodeURIComponent(cleanIsbn)}`
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text();
-
-        throw new Error(
-          `HTTP ${response.status}: ${response.statusText} / ${errorText}`
-        );
-      }
-
-      const data = await response.json();
-      const book = data.items?.[0]?.volumeInfo;
-
-      console.log("Google Books書誌情報:", book);
-      console.log("Google Books画像情報:", book?.imageLinks);
-
-      if (!book) {
-        setMessage(
-          "書誌情報が見つかりませんでした。手動で入力してください。"
-        );
-        return;
-      }
-
-      setTitle(book.title ?? "");
-      setAuthor(book.authors?.join("、") ?? "");
-      setPublisher(book.publisher ?? "");
-
-      const imageUrl =
-        book.imageLinks?.thumbnail ??
-        book.imageLinks?.smallThumbnail ??
-        "";
-
-      setCoverUrl(imageUrl.replace("http://", "https://"));
-
-      setPublicationDate(
-        book.publishedDate?.length === 10
-          ? book.publishedDate
-          : book.publishedDate?.length === 7
-            ? `${book.publishedDate}-01`
-            : book.publishedDate?.length === 4
-              ? `${book.publishedDate}-01-01`
-              : ""
-      );
-
-      setMessage("書誌情報を取得しました。内容を確認してください！");
-    } catch (error) {
-      console.error("書誌情報取得エラー:", error);
-
-      setMessage(
-        "書誌情報の取得に失敗しました：" +
-          (error instanceof Error ? error.message : String(error))
-      );
-    }
-  };
-
-  // 本の入力フォームをリセット
-  const resetBookForm = () => {
-    setEditingBookId(null);
-    setTitle("");
-    setAuthor("");
-    setPublisher("");
-    setPublicationDate("");
-    setIsbn("");
-    setCoverUrl("");
-  };
-
-  // 読書履歴フォームをリセット
-  const resetReadingForm = () => {
-    setReadingFormBookId(null);
-    setEditingReadingLogId(null);
-    setReadOn(getToday());
-    setReadingMethod("read_to");
-    setFavoriteQuote("");
-    setReadingComment("");
-  };
-
-  // 読書履歴を取得
-  const loadReadingLogs = async (id: string, bookIds: string[]) => {
-    if (bookIds.length === 0) {
-      setReadingLogs([]);
-      return;
-    }
-
-    const { data, error } = await supabase
-      .from("reading_logs")
-      .select("id, book_id, read_on, reading_method, favorite_quote, comment")
-      .eq("family_id", id)
-      .in("book_id", bookIds)
-      .order("read_on", { ascending: false });
-
-    if (error) {
-      setMessage("読書履歴の取得に失敗しました：" + error.message);
-    } else {
-      setReadingLogs((data ?? []) as ReadingLog[]);
-    }
-  };
-
-  // 本棚を取得
-  const loadBooks = async (id: string) => {
-    setBooksLoading(true);
-
-    const { data, error } = await supabase
-      .from("books")
-      .select(
-        "id, title, author, publisher, publication_date, isbn, cover_url, is_favorite, is_author_best, favorite_reason"
+    const r = await Promise.all(
+      tables.map((t) =>
+        supabase.from(t).select("*").eq("family_id", id)
       )
-      .eq("family_id", id)
-      .order("created_at", { ascending: false });
+    );
 
-    if (error) {
-      setMessage("本の取得に失敗しました：" + error.message);
-    } else {
-      const loadedBooks = (data ?? []) as Book[];
+    const err = r.find((x) => x.error)?.error;
+    if (err) throw err;
 
-      setBooks(loadedBooks);
+    SB(r[0].data as Book[]);
+    SL(r[1].data as Log[]);
+    SA(r[2].data as Master[]);
+    SG(r[3].data as Master[]);
+    ST(r[4].data as Master[]);
+    SK(r[5].data as Link[]);
+    SGL(r[6].data as GenreLink[]);
+    SBest(r[7].data as Link[]);
+    SAl(r[8].data as Alias[]);
+  }
 
-      await loadReadingLogs(
-        id,
-        loadedBooks.map((book) => book.id)
-      );
-    }
-
-    setBooksLoading(false);
-  };
-
-  // 家族本棚を取得
-  const loadFamily = async () => {
+  async function familyLoad(uid: string) {
     const { data, error } = await supabase
       .from("family_members")
-      .select("family_id, families(name)")
+      .select("family_id,families(name)")
+      .eq("user_id", uid)
       .limit(1)
       .maybeSingle();
 
-    if (error) {
-      setMessage("家族本棚の取得に失敗しました：" + error.message);
-      return;
+    if (error) throw error;
+
+    F(data?.family_id || "");
+    FN(
+      (data?.families as unknown as { name: string } | null)
+        ?.name || ""
+    );
+
+    if (data) await load(data.family_id);
+  }
+
+  async function run(fn: () => Promise<void>) {
+    B(true);
+    M("");
+
+    try {
+      await fn();
+    } catch (e) {
+      M((e as { message?: string })?.message || String(e));
+    } finally {
+      B(false);
     }
+  }
 
-    if (data) {
-      const id = data.family_id;
-
-      setFamilyId(id);
-
-      const family = data.families as unknown as {
-        name: string;
-      } | null;
-
-      setFamilyName(family?.name ?? "");
-
-      await loadBooks(id);
-    } else {
-      setFamilyId(null);
-      setFamilyName("");
-      setBooks([]);
-      setReadingLogs([]);
-    }
-  };
-
-  // 初期化・ログイン状態の監視
+  // 初期化
   useEffect(() => {
-    const initialize = async () => {
-      const { data } = await supabase.auth.getSession();
-      const user = data.session?.user;
+    const c = Number(localStorage.getItem("rikka-columns"));
+    if ([2, 3, 4].includes(c)) C(c);
 
-      setUserEmail(user?.email ?? null);
-
-      if (user) {
-        await loadFamily();
+    supabase.auth.getSession().then(async ({ data }) => {
+      try {
+        if (data.session) {
+          U(data.session.user.email || "");
+          await familyLoad(data.session.user.id);
+        }
+      } catch (e) {
+        M((e as { message?: string })?.message || String(e));
+      } finally {
+        L(false);
       }
-
-      setLoading(false);
-    };
-
-    initialize();
+    });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      const user = session?.user;
+    } = supabase.auth.onAuthStateChange((_e, s) => {
+      U(s?.user.email || "");
 
-      setUserEmail(user?.email ?? null);
-
-      if (!user) {
-        setFamilyId(null);
-        setFamilyName("");
-        setBooks([]);
-        setReadingLogs([]);
-        resetBookForm();
-        resetReadingForm();
+      if (!s) {
+        F("");
+        FN("");
+        SB([]);
+        SL([]);
+        SA([]);
+        SG([]);
+        ST([]);
+        SK([]);
+        SGL([]);
+        SBest([]);
+        SAl([]);
+        SF(empty);
+        AI([]);
+        GI([]);
+        SR([]);
+        ED("");
+        LE(null);
+        V("shelf");
+        S("");
+        SC(false);
       }
     });
 
     return () => subscription.unsubscribe();
   }, []);
 
-  // 家族本棚を作成
-  const createFamily = async () => {
-    setFamilyLoading(true);
-    setMessage("");
+  // 書誌検索
+  async function lookup(value: string, isbn = false) {
+    await run(async () => {
+      SR([]);
 
-    const { data, error } = await supabase.rpc("create_family", {
-      p_name: "六花の本棚",
-    });
-
-    if (error) {
-      setMessage("作成に失敗しました：" + error.message);
-    } else {
-      setFamilyId(data);
-      setFamilyName("六花の本棚");
-      setBooks([]);
-      setReadingLogs([]);
-      setMessage("家族本棚を作成しました！");
-    }
-
-    setFamilyLoading(false);
-  };
-
-  // 家族本棚に参加
-  const joinFamily = async () => {
-    if (!inviteCode.trim()) {
-      setMessage("招待コードを入力してください。");
-      return;
-    }
-
-    setFamilyLoading(true);
-    setMessage("");
-
-    const { data, error } = await supabase.rpc("join_family", {
-      p_invite_code: inviteCode.trim(),
-    });
-
-    if (error) {
-      setMessage("参加に失敗しました：" + error.message);
-    } else {
-      setFamilyId(data);
-      await loadFamily();
-      setInviteCode("");
-      setMessage("家族本棚に参加しました！");
-    }
-
-    setFamilyLoading(false);
-  };
-
-  // 本を登録
-  const addBook = async () => {
-    if (!familyId) return;
-
-    if (!title.trim() || !author.trim()) {
-      setMessage("書名と著者は必須です。");
-      return;
-    }
-
-    setBookSaving(true);
-    setMessage("");
-
-    const { error } = await supabase.from("books").insert({
-      family_id: familyId,
-      title: title.trim(),
-      author: author.trim(),
-      publisher: publisher.trim() || null,
-      publication_date: publicationDate || null,
-      isbn: isbn.trim() || null,
-      cover_url: coverUrl || null,
-    });
-
-    if (error) {
-      setMessage("本の登録に失敗しました：" + error.message);
-    } else {
-      resetBookForm();
-      setMessage("本を登録しました！");
-      await loadBooks(familyId);
-    }
-
-    setBookSaving(false);
-  };
-
-  // 本の編集画面を開く
-  const startEditing = (book: Book) => {
-    setEditingBookId(book.id);
-    setTitle(book.title);
-    setAuthor(book.author);
-    setPublisher(book.publisher ?? "");
-    setPublicationDate(book.publication_date ?? "");
-    setIsbn(book.isbn ?? "");
-    setCoverUrl(book.cover_url ?? "");
-    setMessage("");
-  };
-
-  // 本の情報を更新
-  const updateBook = async () => {
-    if (!familyId || !editingBookId) return;
-
-    if (!title.trim() || !author.trim()) {
-      setMessage("書名と著者は必須です。");
-      return;
-    }
-
-    setBookSaving(true);
-    setMessage("");
-
-    const { data, error } = await supabase
-      .from("books")
-      .update({
-        title: title.trim(),
-        author: author.trim(),
-        publisher: publisher.trim() || null,
-        publication_date: publicationDate || null,
-        isbn: isbn.trim() || null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", editingBookId)
-      .eq("family_id", familyId)
-      .select("id");
-
-    if (error) {
-      setMessage("更新に失敗しました：" + error.message);
-    } else if (!data || data.length === 0) {
-      setMessage(
-        "更新できませんでした。権限または対象の本を確認してください。"
-      );
-    } else {
-      resetBookForm();
-      setMessage("本の情報を更新しました！");
-      await loadBooks(familyId);
-    }
-
-    setBookSaving(false);
-  };
-
-  // お気に入り・作者別ベストを切り替え
-const toggleBookFavorite = async (
-  book: Book,
-  field: "is_favorite" | "is_author_best"
-) => {
-  if (!familyId) return;
-
-  const nextValue = !book[field];
-
-  // 同じ著者の既存の作者別ベストを解除
-  if (field === "is_author_best" && nextValue) {
-    const { error: clearError } = await supabase
-      .from("books")
-      .update({
-        is_author_best: false,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("family_id", familyId)
-      .eq("author", book.author)
-      .eq("is_author_best", true)
-      .neq("id", book.id);
-
-    if (clearError) {
-      setMessage(
-        "既存の作者別ベストの解除に失敗しました：" +
-          clearError.message
-      );
-      return;
-    }
-  }
-
-  const { data, error } = await supabase
-    .from("books")
-    .update({
-      [field]: nextValue,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", book.id)
-    .eq("family_id", familyId)
-    .select("id");
-
-  if (error) {
-    setMessage("お気に入りの更新に失敗しました：" + error.message);
-  } else if (!data || data.length === 0) {
-    setMessage("更新できませんでした。");
-  } else {
-    setMessage(
-      field === "is_author_best"
-        ? "作者別ベストを更新しました！"
-        : "六花の100冊を更新しました！"
-    );
-
-    await loadBooks(familyId);
-  }
-};
-
-
-  // 本を削除
-  const deleteBook = async (book: Book) => {
-    if (!familyId) return;
-
-    const confirmed = window.confirm(
-      `「${book.title}」を削除しますか？`
-    );
-
-    if (!confirmed) return;
-
-    const { data, error } = await supabase
-      .from("books")
-      .delete()
-      .eq("id", book.id)
-      .eq("family_id", familyId)
-      .select("id");
-
-    if (error) {
-      setMessage("削除に失敗しました：" + error.message);
-    } else if (!data || data.length === 0) {
-      setMessage(
-        "削除できませんでした。権限または対象の本を確認してください。"
-      );
-    } else {
-      if (editingBookId === book.id) {
-        resetBookForm();
+      if (!value.trim()) {
+        throw Error("検索条件を入力してください");
       }
 
-      if (readingFormBookId === book.id) {
-        resetReadingForm();
+      const r = await fetch(
+        "/api/books?" +
+          new URLSearchParams({
+            [isbn ? "isbn" : "q"]: value.trim(),
+          })
+      );
+
+      const d = await r.json();
+      if (!r.ok) throw Error(d.error);
+
+      const found: Volume[] = (d.items || [])
+        .map((x: { volumeInfo: Volume }) => x.volumeInfo)
+        .filter(Boolean);
+
+      SR(found);
+
+      if (!found.length) {
+        M("見つかりません。手入力できます。");
       }
+    });
+  }
 
-      setMessage("本を削除しました。");
+  // ISBNバーコード読み取り
+  useEffect(() => {
+    if (!scanner || !video.current) return;
 
-      await loadBooks(familyId);
-    }
-  };
+    let stopped = false;
+    let done = false;
+    let controls: { stop: () => void } | undefined;
 
-  // 読書履歴の追加画面を開く
-  const openReadingForm = (bookId: string) => {
-    resetReadingForm();
-    setReadingFormBookId(bookId);
-    setMessage("");
-  };
+    import("@zxing/browser")
+      .then(async ({ BrowserMultiFormatReader }) => {
+        if (stopped) return;
 
-  // 読書履歴の編集画面を開く
-  const startEditingReadingLog = (log: ReadingLog) => {
-    setReadingFormBookId(log.book_id);
-    setEditingReadingLogId(log.id);
-    setReadOn(log.read_on);
-    setReadingMethod(log.reading_method);
-    setFavoriteQuote(log.favorite_quote ?? "");
-    setReadingComment(log.comment ?? "");
-    setMessage("");
-  };
+        controls =
+          await new BrowserMultiFormatReader()
+            .decodeFromVideoDevice(
+              undefined,
+              video.current!,
+              (r) => {
+                const s = r?.getText() || "";
 
-  // 読書履歴を保存
-  const saveReadingLog = async () => {
-    if (!familyId || !readingFormBookId) return;
+                if (
+                  !stopped &&
+                  !done &&
+                  /^(978|979)\d{10}$/.test(s) &&
+                  s.split("").reduce(
+                    (sum, n, i) =>
+                      sum + Number(n) * (i % 2 ? 3 : 1),
+                    0
+                  ) % 10 === 0
+                ) {
+                  done = true;
+                  change("isbn", s);
+                  SC(false);
+                  void lookup(s, true);
+                }
+              }
+            );
 
-    if (!readOn) {
-      setMessage("読了日を入力してください。");
-      return;
-    }
+        if (stopped) controls.stop();
+      })
+      .catch(() => {
+        if (!stopped) {
+          M("カメラを起動できませんでした");
+          SC(false);
+        }
+      });
 
-    setReadingLogSaving(true);
-    setMessage("");
-
-    const { data: userData, error: userError } =
-      await supabase.auth.getUser();
-
-    if (userError || !userData.user) {
-      setMessage("ログイン情報を取得できませんでした。");
-      setReadingLogSaving(false);
-      return;
-    }
-
-    const values = {
-      family_id: familyId,
-      book_id: readingFormBookId,
-      read_on: readOn,
-      reading_method: readingMethod,
-      favorite_quote: favoriteQuote.trim() || null,
-      comment: readingComment.trim() || null,
+    return () => {
+      stopped = true;
+      controls?.stop();
     };
+  }, [scanner]);
 
-    if (editingReadingLogId) {
-      const { data, error } = await supabase
-        .from("reading_logs")
+  function choose(v: Volume) {
+    const d = v.publishedDate || "";
+
+    SF((f) => ({
+      ...f,
+      title: v.title || "",
+      author: (v.authors || []).join("、"),
+      publisher: v.publisher || "",
+      publication_date:
+        /^\d{4}$/.test(d)
+          ? d + "-01-01"
+          : /^\d{4}-\d{2}$/.test(d)
+            ? d + "-01"
+            : /^\d{4}-\d{2}-\d{2}$/.test(d)
+              ? d
+              : "",
+      isbn:
+        v.industryIdentifiers?.find(
+          (x) => x.type === "ISBN_13"
+        )?.identifier || "",
+      cover_url: (
+        v.imageLinks?.thumbnail ||
+        v.imageLinks?.smallThumbnail ||
+        ""
+      ).replace(/^http:/, "https:"),
+    }));
+
+    AI([]);
+    SR([]);
+  }
+
+  // 登録・編集画面
+  function open(b?: Book) {
+    SC(false);
+    ED(b?.id || "");
+    M("");
+
+    SF(
+      b
+        ? {
+            title: b.title,
+            author: b.author,
+            publisher: b.publisher || "",
+            publication_date: b.publication_date || "",
+            isbn: b.isbn || "",
+            cover_url: b.cover_url || "",
+            favorite_reason: b.favorite_reason || "",
+            label_id: b.label_id || "",
+          }
+        : empty
+    );
+
+    AI(
+      b
+        ? links
+            .filter((x) => x.book_id === b.id)
+            .map((x) => x.author_id)
+        : []
+    );
+
+    GI(
+      b
+        ? gl
+            .filter((x) => x.book_id === b.id)
+            .map((x) => x.genre_id)
+        : []
+    );
+
+    SR([]);
+    SS("");
+    V("register");
+    window.scrollTo(0, 0);
+  }
+
+  // マスター登録
+  async function master(table: string, name: string) {
+    const n = name.trim();
+    if (!n) throw Error("名称を入力してください");
+
+    const { data, error } = await supabase
+      .from(table)
+      .upsert(
+        { family_id: family, name: n },
+        { onConflict: "family_id,name" }
+      )
+      .select("id,name")
+      .single();
+
+    if (error) throw error;
+    return data as Master;
+  }
+
+  // 本の保存
+  async function save() {
+    await run(async () => {
+      if (!form.title.trim()) {
+        throw Error("書名は必須です");
+      }
+
+      let ids = [...authorIds];
+
+      if (!ids.length) {
+        for (const name of form.author
+          .split("、")
+          .map((s) => s.trim())
+          .filter(Boolean)) {
+          const existing =
+            authors.find(
+              (a) => norm(a.name) === norm(name)
+            )?.id ||
+            aliases.find(
+              (a) => norm(a.name) === norm(name)
+            )?.author_id;
+
+          ids.push(
+            existing || (await master("authors", name)).id
+          );
+        }
+      }
+
+      ids = [...new Set(ids)];
+
+      if (!ids.length) {
+        throw Error("著者は必須です");
+      }
+
+      const { data: all, error: ae } = await supabase
+        .from("authors")
+        .select("id,name")
+        .eq("family_id", family);
+
+      if (ae) throw ae;
+
+      const values = {
+        ...form,
+        title: form.title.trim(),
+        author: ids
+          .map((id) => all.find((a) => a.id === id)?.name)
+          .filter(Boolean)
+          .join("、"),
+        publisher: form.publisher.trim() || null,
+        publication_date: form.publication_date || null,
+        isbn: form.isbn || null,
+        cover_url: form.cover_url || null,
+        label_id: form.label_id || null,
+        favorite_reason: form.favorite_reason || null,
+      };
+
+      const { data, error } = await supabase.rpc(
+        "save_shelf_book",
+        {
+          p_family: family,
+          p_book: edit || null,
+          p_values: values,
+          p_authors: ids,
+          p_genres: genreIds,
+        }
+      );
+
+      if (error) throw error;
+
+      await load(family);
+      S(data);
+      V("detail");
+      SC(false);
+      M("保存しました");
+      window.scrollTo(0, 0);
+    });
+  }
+
+  async function updateBook(values: object) {
+    if (!book) return;
+
+    await run(async () => {
+      const { error } = await supabase
+        .from("books")
         .update({
           ...values,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", editingReadingLogId)
-        .eq("family_id", familyId)
-        .select("id");
+        .eq("id", book.id)
+        .eq("family_id", family);
 
-      if (error) {
-        setMessage("読書履歴の更新に失敗しました：" + error.message);
-      } else if (!data || data.length === 0) {
-        setMessage(
-          "更新できませんでした。権限または対象の履歴を確認してください。"
-        );
-      } else {
-        resetReadingForm();
-        setMessage("読書履歴を更新しました！");
-        await loadBooks(familyId);
-      }
-    } else {
-      const { error } = await supabase.from("reading_logs").insert({
-        ...values,
-        recorded_by: userData.user.id,
-      });
-
-      if (error) {
-        setMessage("読書履歴の登録に失敗しました：" + error.message);
-      } else {
-        resetReadingForm();
-        setMessage("読書履歴を登録しました！");
-        await loadBooks(familyId);
-      }
-    }
-
-    setReadingLogSaving(false);
-  };
-
-  // アカウント登録
-  const signUp = async () => {
-    setMessage("登録中...");
-
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
+      if (error) throw error;
+      await load(family);
     });
+  }
 
-    setMessage(
-      error
-        ? error.message
-        : "登録しました。メールを確認してください。"
+  const bookLogs = (id: string) =>
+    logs.filter((l) => l.book_id === id);
+
+  const latest = (id: string) =>
+    bookLogs(id)
+      .map((l) => l.read_on)
+      .sort()
+      .reverse()[0] || "";
+
+  // 検索・絞り込み・並び替え
+  const visible = books
+    .filter((b) => {
+      const aa = links
+        .filter((x) => x.book_id === b.id)
+        .map((x) => x.author_id);
+
+      const names = [
+        b.title,
+        b.author,
+        ...aliases
+          .filter((a) => aa.includes(a.author_id))
+          .map((a) => a.name),
+      ];
+
+      return (
+        (!query ||
+          names.some((n) => norm(n).includes(norm(query)))) &&
+        (!af || aa.includes(af)) &&
+        (!pf || b.publisher === pf) &&
+        (!gf ||
+          gl.some(
+            (x) => x.book_id === b.id && x.genre_id === gf
+          )) &&
+        (!lf || b.label_id === lf) &&
+        ((!yf && !ag) ||
+          bookLogs(b.id).some(
+            (l) =>
+              (!yf || l.read_on.slice(0, 4) === yf) &&
+              (!ag || String(age(l.read_on)) === ag)
+          )) &&
+        (view !== "favorite" || b.is_favorite) &&
+        (view !== "best" ||
+          best.some((x) => x.book_id === b.id)) &&
+        (view !== "review" || bookLogs(b.id).length > 0)
+      );
+    })
+    .sort((a, b) =>
+      sort === "title"
+        ? a.title.localeCompare(b.title, "ja")
+        : sort === "author"
+          ? a.author.localeCompare(b.author, "ja")
+          : sort === "read"
+            ? latest(b.id).localeCompare(latest(a.id))
+            : b.created_at.localeCompare(a.created_at)
     );
-  };
 
-  // ログイン
-  const signIn = async () => {
-    setMessage("ログイン中...");
+  const field = (
+    key: keyof typeof empty,
+    label: string,
+    type = "text"
+  ) => (
+    <label>
+      {label}
+      <input
+        type={type}
+        value={form[key]}
+        onChange={(e) => {
+          change(key, e.target.value);
+          if (key === "author") AI([]);
+        }}
+      />
+    </label>
+  );
 
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+  const cover = (b: {
+    cover_url: string | null;
+    title: string;
+  }) =>
+    b.cover_url ? (
+      <img
+        src={b.cover_url}
+        alt={b.title}
+        loading="lazy"
+      />
+    ) : (
+      <div className={styles.placeholder}>
+        {b.title || "表紙なし"}
+      </div>
+    );
 
-    if (error) {
-      setMessage(error.message);
-    } else {
-      setMessage("ログインしました！");
-      await loadFamily();
-    }
-  };
+  const select = (
+    value: string,
+    set: (s: string) => void,
+    items: Master[],
+    label: string
+  ) => (
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(e) => set(e.target.value)}
+    >
+      <option value="">{label}</option>
+      {items.map((a) => (
+        <option key={a.id} value={a.id}>
+          {a.name}
+        </option>
+      ))}
+    </select>
+  );
 
-  // ログアウト
-  const signOut = async () => {
-    const { error } = await supabase.auth.signOut();
+  const options = (items: string[]) =>
+    [...new Set(items)]
+      .sort()
+      .map((name) => ({ id: name, name }));
 
-    if (error) {
-      setMessage(error.message);
-    } else {
-      setUserEmail(null);
-      setFamilyId(null);
-      setFamilyName("");
-      setBooks([]);
-      setReadingLogs([]);
-      resetBookForm();
-      resetReadingForm();
-      setMessage("ログアウトしました。");
-    }
+  const nav = (v: string) => {
+    SC(false);
+    LE(null);
+    M("");
+    V(v);
+    window.scrollTo(0, 0);
   };
 
   if (loading) {
-    return <main className="p-8">読み込み中...</main>;
+    return <main>読み込み中...</main>;
   }
 
-  // ログイン後の画面
-  if (userEmail) {
-    return (
-      <main className="mx-auto max-w-md space-y-6 p-6">
-        <h1 className="text-2xl font-bold">六花の本棚</h1>
+  return (
+    <main className={styles.app}>
+      <header>
+        <h1>六花の本棚</h1>
 
-        <p className="text-sm text-gray-600">
-          ログイン中：{userEmail}
+        {user && (
+          <button
+            onClick={() =>
+              run(async () => {
+                const { error } = await supabase.auth.signOut();
+                if (error) throw error;
+              })
+            }
+          >
+            ログアウト
+          </button>
+        )}
+      </header>
+
+      {message && (
+        <p role="status" className={styles.notice}>
+          {message}
         </p>
+      )}
 
-        {familyId ? (
-          <>
-            <section className="rounded-lg border p-4">
-              <h2 className="text-lg font-bold">家族本棚</h2>
-              <p className="mt-2">{familyName}</p>
-            </section>
+      {!user ? (
+        <section>
+          <input
+            type="email"
+            placeholder="メールアドレス"
+            value={email}
+            onChange={(e) => E(e.target.value)}
+          />
 
-            {/* 本の登録・編集フォーム */}
-            <section className="space-y-3 rounded-lg border p-4">
-              <h2 className="text-lg font-bold">
-                {editingBookId ? "本の情報を編集" : "本を登録する"}
+          <input
+            type="password"
+            placeholder="パスワード"
+            value={password}
+            onChange={(e) => P(e.target.value)}
+          />
+
+          <button
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                const { data, error } =
+                  await supabase.auth.signInWithPassword({
+                    email,
+                    password,
+                  });
+
+                if (error) throw error;
+                await familyLoad(data.user.id);
+              })
+            }
+          >
+            ログイン
+          </button>
+
+          <button
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                const { data, error } =
+                  await supabase.auth.signUp({
+                    email,
+                    password,
+                  });
+
+                if (error) throw error;
+
+                if (data.session && data.user) {
+                  await familyLoad(data.user.id);
+                } else {
+                  M("確認メールをご確認ください");
+                }
+              })
+            }
+          >
+            新規登録
+          </button>
+        </section>
+      ) : !family ? (
+        <section>
+          <button
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                const { error } = await supabase.rpc(
+                  "create_family",
+                  { p_name: "六花の本棚" }
+                );
+
+                if (error) throw error;
+
+                const { data } = await supabase.auth.getUser();
+                if (data.user) await familyLoad(data.user.id);
+              })
+            }
+          >
+            家族本棚を作成
+          </button>
+
+          <input
+            placeholder="招待コード"
+            value={invite}
+            onChange={(e) => I(e.target.value)}
+          />
+
+          <button
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                const { error } = await supabase.rpc(
+                  "join_family",
+                  { p_invite_code: invite.trim() }
+                );
+
+                if (error) throw error;
+
+                const { data } = await supabase.auth.getUser();
+                if (data.user) await familyLoad(data.user.id);
+              })
+            }
+          >
+            参加
+          </button>
+        </section>
+      ) : (
+        <>
+          <small>{familyName}</small>
+
+          {/* 本棚・お気に入り・振り返り */}
+          {["shelf", "favorite", "best", "review"].includes(
+            view
+          ) && (
+            <>
+              <h2>
+                {
+                  ({
+                    shelf: "本棚",
+                    favorite: "六花の100冊",
+                    best: "作者別ベスト",
+                    review: "振り返り",
+                  } as Record<string, string>)[view]
+                }
               </h2>
 
-              <div>
-                <label className="mb-1 block text-sm">書名 *</label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="本のタイトル"
-                  className="w-full rounded border p-3"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-sm">著者 *</label>
-                <input
-                  type="text"
-                  value={author}
-                  onChange={(e) => setAuthor(e.target.value)}
-                  placeholder="著者名"
-                  className="w-full rounded border p-3"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-sm">出版社</label>
-                <input
-                  type="text"
-                  value={publisher}
-                  onChange={(e) => setPublisher(e.target.value)}
-                  placeholder="出版社名"
-                  className="w-full rounded border p-3"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-sm">出版日</label>
-                <input
-                  type="date"
-                  value={publicationDate}
-                  onChange={(e) => setPublicationDate(e.target.value)}
-                  className="w-full rounded border p-3"
-                />
-              </div>
-
-              {!editingBookId && (
-                <div className="space-y-2">
-                  <button
-                    type="button"
-                    onClick={startScanner}
-                    className="w-full rounded bg-green-600 p-3 text-white"
-                  >
-                    ISBNバーコードを読み取る
-                  </button>
-
-                  {isScannerOpen && (
-                    <div className="space-y-2">
-                      <video
-                        ref={videoRef}
-                        className="w-full rounded border"
-                        autoPlay
-                        muted
-                        playsInline
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() => setIsScannerOpen(false)}
-                        className="w-full rounded border p-3"
-                      >
-                        カメラを閉じる
-                      </button>
-                    </div>
-                  )}
-
-                  {scannerError && (
-                    <p className="text-sm text-red-600">
-                      {scannerError}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <div>
-                <label className="mb-1 block text-sm">ISBN</label>
-                <input
-                  type="text"
-                  value={isbn}
-                  onChange={(e) => setIsbn(e.target.value)}
-                  placeholder="ISBN"
-                  className="w-full rounded border p-3"
-                />
-
-                <button
-                  type="button"
-                  onClick={lookupBookByIsbn}
-                  className="mt-2 w-full rounded bg-green-600 p-3 text-white"
-                >
-                  ISBNから書誌情報を取得
-                </button>
-
-                {coverUrl && (
-                  <div className="mt-3 rounded border bg-gray-50 p-3">
-                    <p className="mb-2 text-sm font-bold">
-                      表紙プレビュー（この本で合っていますか？）
-                    </p>
-
-                    <div className="flex gap-3">
-                      <img
-                        src={coverUrl}
-                        alt="登録する本の表紙"
-                        className="h-40 w-28 rounded object-contain"
-                      />
-
-                      <div className="min-w-0 text-sm">
-                        <p className="font-bold">{title}</p>
-                        <p className="mt-1 text-gray-600">{author}</p>
-                        <p className="mt-1 text-gray-500">{publisher}</p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                <button
-                  onClick={editingBookId ? updateBook : addBook}
-                  disabled={bookSaving}
-                  className="w-full rounded bg-blue-600 p-3 text-white disabled:opacity-50"
-                >
-                  {bookSaving
-                    ? "保存中..."
-                    : editingBookId
-                      ? "変更を保存"
-                      : "本を登録する"}
-                </button>
-
-                {editingBookId && (
-                  <button
-                    onClick={resetBookForm}
-                    className="w-full rounded border p-3"
-                  >
-                    編集をキャンセル
-                  </button>
-                )}
-              </div>
-            </section>
-
-            {/* 本棚 */}
-            <section className="space-y-3">
-              <h2 className="text-lg font-bold">
-                本棚（{books.length}冊）
-              </h2>
-
-              {booksLoading ? (
-                <p>本を読み込み中...</p>
-              ) : books.length === 0 ? (
-                <p className="rounded border p-4 text-gray-500">
-                  まだ本が登録されていません。
+              {view === "review" && (
+                <p>
+                  読書記録 {logs.length}回・読んだ本{" "}
+                  {new Set(logs.map((l) => l.book_id)).size}冊
                 </p>
-              ) : (
-                books.map((book) => {
-                  const logs = readingLogs.filter(
-                    (log) => log.book_id === book.id
-                  );
-
-                  return (
-                    <article
-                      key={book.id}
-                      className="space-y-3 rounded-lg border p-4"
-                    >
-                      <div className="flex gap-3">
-                        {book.cover_url ? (
-                          <img
-                            src={book.cover_url}
-                            alt={`${book.title}の表紙`}
-                            className="h-32 w-24 rounded object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-32 w-24 items-center justify-center rounded bg-gray-100 text-xs text-gray-400">
-                            表紙なし
-                          </div>
-                        )}
-
-                        <div className="min-w-0">
-                          <h3 className="font-bold">{book.title}</h3>
-
-                          <p className="mt-1 text-sm text-gray-600">
-                            {book.author}
-                          </p>
-
-                          {book.publisher && (
-                            <p className="mt-1 text-xs text-gray-500">
-                              出版社：{book.publisher}
-                            </p>
-                          )}
-
-                          {book.publication_date && (
-                            <p className="mt-1 text-xs text-gray-500">
-                              出版日：{book.publication_date}
-                            </p>
-                          )}
-
-                          {book.isbn && (
-                            <p className="mt-1 text-xs text-gray-500">
-                              ISBN：{book.isbn}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* お気に入り・編集などのボタン */}
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          onClick={() =>
-                            toggleBookFavorite(book, "is_favorite")
-                          }
-                          className={`rounded px-4 py-2 text-sm ${
-                            book.is_favorite
-                              ? "bg-pink-600 text-white"
-                              : "bg-pink-100 text-pink-800"
-                          }`}
-                        >
-                          {book.is_favorite
-                            ? "★ 六花の100冊"
-                            : "☆ 100冊に追加"}
-                        </button>
-
-                        <button
-                          onClick={() =>
-                            toggleBookFavorite(book, "is_author_best")
-                          }
-                          className={`rounded px-4 py-2 text-sm ${
-                            book.is_author_best
-                              ? "bg-yellow-500 text-white"
-                              : "bg-yellow-100 text-yellow-800"
-                          }`}
-                        >
-                          {book.is_author_best
-                            ? "★ 作者別ベスト"
-                            : "☆ 作者別ベストに追加"}
-                        </button>
-
-                        <button
-                          onClick={() => startEditing(book)}
-                          className="rounded bg-blue-100 px-4 py-2 text-sm text-blue-800"
-                        >
-                          編集
-                        </button>
-
-                        <button
-                          onClick={() => deleteBook(book)}
-                          className="rounded bg-red-100 px-4 py-2 text-sm text-red-800"
-                        >
-                          削除
-                        </button>
-
-                        <button
-                          onClick={() => openReadingForm(book.id)}
-                          className="rounded bg-green-100 px-4 py-2 text-sm text-green-800"
-                        >
-                          読書記録を追加
-                        </button>
-                      </div>
-
-                      {/* 読書履歴フォーム */}
-                      {readingFormBookId === book.id && (
-                        <section className="space-y-3 rounded-lg bg-gray-50 p-3">
-                          <h4 className="font-bold">
-                            {editingReadingLogId
-                              ? "読書記録を編集"
-                              : "読書記録を追加"}
-                          </h4>
-
-                          <div>
-                            <label className="mb-1 block text-sm">
-                              読了日 *
-                            </label>
-                            <input
-                              type="date"
-                              value={readOn}
-                              onChange={(e) => setReadOn(e.target.value)}
-                              className="w-full rounded border bg-white p-3"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="mb-1 block text-sm">
-                              読み方
-                            </label>
-                            <select
-                              value={readingMethod}
-                              onChange={(e) =>
-                                setReadingMethod(
-                                  e.target.value as "read" | "read_to"
-                                )
-                              }
-                              className="w-full rounded border bg-white p-3"
-                            >
-                              <option value="read">自分で読んだ</option>
-                              <option value="read_to">読んでもらった</option>
-                            </select>
-                          </div>
-
-                          <div>
-                            <label className="mb-1 block text-sm">
-                              好きな一文（任意）
-                            </label>
-                            <textarea
-                              value={favoriteQuote}
-                              onChange={(e) =>
-                                setFavoriteQuote(e.target.value)
-                              }
-                              placeholder="心に残った一文"
-                              className="w-full rounded border bg-white p-3"
-                              rows={3}
-                            />
-                          </div>
-
-                          <div>
-                            <label className="mb-1 block text-sm">
-                              コメント（任意）
-                            </label>
-                            <textarea
-                              value={readingComment}
-                              onChange={(e) =>
-                                setReadingComment(e.target.value)
-                              }
-                              placeholder="読んだときの感想など"
-                              className="w-full rounded border bg-white p-3"
-                              rows={3}
-                            />
-                          </div>
-
-                          <button
-                            onClick={saveReadingLog}
-                            disabled={readingLogSaving}
-                            className="w-full rounded bg-green-600 p-3 text-white disabled:opacity-50"
-                          >
-                            {readingLogSaving
-                              ? "保存中..."
-                              : editingReadingLogId
-                                ? "変更を保存"
-                                : "読書記録を登録"}
-                          </button>
-
-                          <button
-                            onClick={resetReadingForm}
-                            className="w-full rounded border bg-white p-3"
-                          >
-                            キャンセル
-                          </button>
-                        </section>
-                      )}
-
-                      {/* 読書履歴一覧 */}
-                      <div className="border-t pt-3">
-                        <h4 className="mb-2 text-sm font-bold">
-                          読書履歴（{logs.length}回）
-                        </h4>
-
-                        {logs.length === 0 ? (
-                          <p className="text-sm text-gray-500">
-                            まだ読書履歴がありません。
-                          </p>
-                        ) : (
-                          <div className="space-y-3">
-                            {logs.map((log) => (
-                              <div
-                                key={log.id}
-                                className="rounded bg-gray-50 p-3"
-                              >
-                                <p className="text-sm font-bold">
-                                  {log.read_on}
-                                </p>
-
-                                <p className="mt-1 text-sm text-gray-600">
-                                  {log.reading_method === "read"
-                                    ? "自分で読んだ"
-                                    : "読んでもらった"}
-                                </p>
-
-                                {log.favorite_quote && (
-                                  <div className="mt-2">
-                                    <p className="text-xs font-bold text-gray-500">
-                                      好きな一文
-                                    </p>
-                                    <p className="mt-1 whitespace-pre-wrap text-sm">
-                                      {log.favorite_quote}
-                                    </p>
-                                  </div>
-                                )}
-
-                                {log.comment && (
-                                  <div className="mt-2">
-                                    <p className="text-xs font-bold text-gray-500">
-                                      コメント
-                                    </p>
-                                    <p className="mt-1 whitespace-pre-wrap text-sm">
-                                      {log.comment}
-                                    </p>
-                                  </div>
-                                )}
-
-                                <button
-                                  onClick={() =>
-                                    startEditingReadingLog(log)
-                                  }
-                                  className="mt-2 rounded bg-blue-100 px-3 py-2 text-xs text-blue-800"
-                                >
-                                  この履歴を編集
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })
               )}
-            </section>
-          </>
-        ) : (
-          <section className="space-y-4">
-            <div className="rounded border p-4">
-              <h2 className="mb-3 font-bold">
-                新しい家族本棚を作成
-              </h2>
-
-              <button
-                onClick={createFamily}
-                disabled={familyLoading}
-                className="w-full rounded bg-blue-600 p-3 text-white disabled:opacity-50"
-              >
-                家族本棚を作成
-              </button>
-            </div>
-
-            <div className="rounded border p-4">
-              <h2 className="mb-3 font-bold">
-                既存の家族本棚に参加
-              </h2>
 
               <input
-                type="text"
-                placeholder="招待コード"
-                value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value)}
-                className="mb-3 w-full rounded border p-3"
+                placeholder="書名・著者名で検索"
+                value={query}
+                onChange={(e) => Q(e.target.value)}
+              />
+
+              <details open={view === "review" || undefined}>
+                <summary>絞り込み・並び替え</summary>
+
+                <div className={styles.filters}>
+                  {select(af, AF, authors, "すべての著者")}
+
+                  {select(
+                    pf,
+                    PF,
+                    options(
+                      books
+                        .map((b) => b.publisher || "")
+                        .filter(Boolean)
+                    ),
+                    "出版社"
+                  )}
+
+                  {select(gf, GF, genres, "ジャンル")}
+                  {select(lf, LF, labels, "レーベル")}
+
+                  {select(
+                    yf,
+                    YF,
+                    options(logs.map((l) => l.read_on.slice(0, 4))),
+                    "読了年"
+                  )}
+
+                  {select(
+                    ag,
+                    AG,
+                    options(
+                      logs
+                        .filter((l) => age(l.read_on) >= 0)
+                        .map((l) => String(age(l.read_on)))
+                    ).map((a) => ({
+                      ...a,
+                      name: a.name + "歳",
+                    })),
+                    "年齢"
+                  )}
+
+                  <select
+                    value={sort}
+                    onChange={(e) => SO(e.target.value)}
+                  >
+                    <option value="new">登録順</option>
+                    <option value="read">読了日順</option>
+                    <option value="title">書名順</option>
+                    <option value="author">著者順</option>
+                  </select>
+
+                  <button
+                    onClick={() => {
+                      Q("");
+                      AF("");
+                      PF("");
+                      GF("");
+                      LF("");
+                      YF("");
+                      AG("");
+                    }}
+                  >
+                    解除
+                  </button>
+                </div>
+              </details>
+
+              <div className={styles.line}>
+                <span>{visible.length}冊</span>
+
+                {[2, 3, 4].map((n) => (
+                  <button
+                    key={n}
+                    aria-pressed={cols === n}
+                    onClick={() => {
+                      C(n);
+                      localStorage.setItem(
+                        "rikka-columns",
+                        String(n)
+                      );
+                    }}
+                  >
+                    {n}列
+                  </button>
+                ))}
+              </div>
+
+              {!visible.length && <p>該当する本がありません。</p>}
+
+              <div
+                className={styles.grid}
+                style={{
+                  gridTemplateColumns:
+                    `repeat(${cols}, minmax(0, 1fr))`,
+                }}
+              >
+                {visible.map((b) => (
+                  <button
+                    className={styles.tile}
+                    key={b.id}
+                    onClick={() => {
+                      S(b.id);
+                      nav("detail");
+                    }}
+                  >
+                    {cover(b)}
+                    <strong>{b.title}</strong>
+                    <small>{b.author}</small>
+
+                    <span>
+                      {b.is_favorite ? "♥ " : ""}
+                      {best.some((x) => x.book_id === b.id)
+                        ? "★"
+                        : ""}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          {/* 本の登録・編集 */}
+          {view === "register" && (
+            <section>
+              <h2>{edit ? "本を編集" : "本を登録"}</h2>
+
+              <button onClick={() => SC(!scanner)}>
+                {scanner
+                  ? "カメラを閉じる"
+                  : "ISBNバーコードを読む"}
+              </button>
+
+              {scanner && (
+                <video
+                  ref={video}
+                  autoPlay
+                  muted
+                  playsInline
+                />
+              )}
+
+              {field("isbn", "ISBN")}
+
+              <button
+                disabled={busy}
+                onClick={() => lookup(form.isbn, true)}
+              >
+                ISBN検索
+              </button>
+
+              <input
+                placeholder="書名・著者名"
+                value={search}
+                onChange={(e) => SS(e.target.value)}
               />
 
               <button
-                onClick={joinFamily}
-                disabled={familyLoading}
-                className="w-full rounded bg-green-600 p-3 text-white disabled:opacity-50"
+                disabled={busy}
+                onClick={() => lookup(search)}
               >
-                {familyLoading ? "処理中..." : "参加する"}
+                書誌検索
               </button>
-            </div>
-          </section>
-        )}
 
-        <button
-          onClick={signOut}
-          className="rounded bg-gray-800 px-4 py-2 text-white"
-        >
-          ログアウト
-        </button>
+              {results.map((v, i) => (
+                <button
+                  key={i}
+                  className={styles.result}
+                  onClick={() => choose(v)}
+                >
+                  {cover({
+                    title: v.title || "",
+                    cover_url:
+                      v.imageLinks?.thumbnail || null,
+                  })}
 
-        {message && (
-          <p className="break-words text-sm">{message}</p>
-        )}
-      </main>
-    );
-  }
+                  <span>
+                    {v.title} / {v.authors?.join("、")}
+                  </span>
+                </button>
+              ))}
 
-  // ログイン前の画面
-  return (
-    <main className="mx-auto max-w-md space-y-4 p-8">
-      <h1 className="text-2xl font-bold">六花の本棚</h1>
+              {form.cover_url && (
+                <div className={styles.cover}>
+                  {cover(form)}
+                </div>
+              )}
 
-      <input
-        type="email"
-        placeholder="メールアドレス"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        className="w-full rounded border p-3"
-      />
+              {field("title", "書名 *")}
+              {field("author", "著者名（、で複数入力）")}
 
-      <input
-        type="password"
-        placeholder="パスワード"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        className="w-full rounded border p-3"
-      />
+              <details>
+                <summary>登録済みの著者から選択</summary>
 
-      <button
-        onClick={signIn}
-        className="w-full rounded bg-blue-600 p-3 text-white"
-      >
-        ログイン
-      </button>
+                <small>
+                  著者を選択した場合は選択内容を優先します。
+                </small>
 
-      <button
-        onClick={signUp}
-        className="w-full rounded bg-gray-600 p-3 text-white"
-      >
-        新しいアカウントを作成
-      </button>
+                {authors.map((a) => (
+                  <label
+                    className={styles.check}
+                    key={a.id}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={authorIds.includes(a.id)}
+                      onChange={(e) =>
+                        AI((ids) =>
+                          e.target.checked
+                            ? [...ids, a.id]
+                            : ids.filter((id) => id !== a.id)
+                        )
+                      }
+                    />
+                    {a.name}
+                  </label>
+                ))}
+              </details>
 
-      {message && (
-        <p className="break-words text-sm">{message}</p>
+              {field("publisher", "出版社")}
+              {field("publication_date", "出版日", "date")}
+              {field("cover_url", "表紙URL")}
+
+              {select(
+                form.label_id,
+                (s) => change("label_id", s),
+                labels,
+                "レーベルなし"
+              )}
+
+              <h3>ジャンル</h3>
+
+              {genres.map((g) => (
+                <label
+                  className={styles.check}
+                  key={g.id}
+                >
+                  <input
+                    type="checkbox"
+                    checked={genreIds.includes(g.id)}
+                    onChange={(e) =>
+                      GI((ids) =>
+                        e.target.checked
+                          ? [...ids, g.id]
+                          : ids.filter((id) => id !== g.id)
+                      )
+                    }
+                  />
+                  {g.name}
+                </label>
+              ))}
+
+              {field(
+                "favorite_reason",
+                "お気に入りの理由（任意）"
+              )}
+
+              <button disabled={busy} onClick={save}>
+                {busy ? "処理中..." : "保存"}
+              </button>
+
+              <button
+                onClick={() => nav(edit ? "detail" : "shelf")}
+              >
+                キャンセル
+              </button>
+            </section>
+          )}
+
+          {/* 本の詳細 */}
+          {view === "detail" && book && (
+            <section>
+              <button onClick={() => nav("shelf")}>
+                ← 本棚
+              </button>
+
+              <div className={styles.cover}>
+                {cover(book)}
+              </div>
+
+              <h2>{book.title}</h2>
+              <p>{book.author}</p>
+
+              <button
+                disabled={busy}
+                onClick={() => {
+                  LE("");
+                  LFo(blankLog());
+                }}
+              >
+                ＋ 読書記録
+              </button>
+
+              <button
+                disabled={busy}
+                aria-pressed={book.is_favorite}
+                onClick={() =>
+                  updateBook({
+                    is_favorite: !book.is_favorite,
+                  })
+                }
+              >
+                {book.is_favorite
+                  ? "♥ 100冊から外す"
+                  : "♡ 100冊に追加"}
+              </button>
+
+              {links
+                .filter((x) => x.book_id === book.id)
+                .map((x) => {
+                  const active = best.some(
+                    (b) =>
+                      b.author_id === x.author_id &&
+                      b.book_id === book.id
+                  );
+
+                  return (
+                    <button
+                      key={x.author_id}
+                      disabled={busy}
+                      aria-pressed={active}
+                      onClick={() =>
+                        run(async () => {
+                          const r = active
+                            ? await supabase
+                                .from("author_best_books")
+                                .delete()
+                                .eq("family_id", family)
+                                .eq("author_id", x.author_id)
+                                .eq("book_id", book.id)
+                            : await supabase
+                                .from("author_best_books")
+                                .upsert(
+                                  {
+                                    family_id: family,
+                                    author_id: x.author_id,
+                                    book_id: book.id,
+                                  },
+                                  {
+                                    onConflict:
+                                      "family_id,author_id",
+                                  }
+                                );
+
+                          if (r.error) throw r.error;
+                          await load(family);
+                        })
+                      }
+                    >
+                      {active ? "★" : "☆"}{" "}
+                      {
+                        authors.find(
+                          (a) => a.id === x.author_id
+                        )?.name
+                      }
+                      のベスト
+                    </button>
+                  );
+                })}
+
+              {/* 読書履歴フォーム */}
+              {logEdit !== null && (
+                <section>
+                  <label>
+                    読了日
+                    <input
+                      type="date"
+                      value={logForm.read_on}
+                      onChange={(e) =>
+                        LFo((f) => ({
+                          ...f,
+                          read_on: e.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+
+                  <select
+                    value={logForm.reading_method}
+                    onChange={(e) =>
+                      LFo((f) => ({
+                        ...f,
+                        reading_method:
+                          e.target.value as Log["reading_method"],
+                      }))
+                    }
+                  >
+                    <option value="read_to">
+                      読んでもらった
+                    </option>
+                    <option value="read">
+                      自分で読んだ
+                    </option>
+                  </select>
+
+                  <textarea
+                    placeholder="好きな一文"
+                    value={logForm.favorite_quote}
+                    onChange={(e) =>
+                      LFo((f) => ({
+                        ...f,
+                        favorite_quote: e.target.value,
+                      }))
+                    }
+                  />
+
+                  <textarea
+                    placeholder="コメント"
+                    value={logForm.comment}
+                    onChange={(e) =>
+                      LFo((f) => ({
+                        ...f,
+                        comment: e.target.value,
+                      }))
+                    }
+                  />
+
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        if (!logForm.read_on) {
+                          throw Error(
+                            "読了日を入力してください"
+                          );
+                        }
+
+                        const values = {
+                          ...logForm,
+                          family_id: family,
+                          book_id: book.id,
+                          favorite_quote:
+                            logForm.favorite_quote.trim() || null,
+                          comment:
+                            logForm.comment.trim() || null,
+                        };
+
+                        const r = logEdit
+                          ? await supabase
+                              .from("reading_logs")
+                              .update({
+                                ...values,
+                                updated_at:
+                                  new Date().toISOString(),
+                              })
+                              .eq("id", logEdit)
+                              .eq("family_id", family)
+                          : await supabase
+                              .from("reading_logs")
+                              .insert(values);
+
+                        if (r.error) throw r.error;
+
+                        LE(null);
+                        await load(family);
+                        M("読書記録を保存しました");
+                      })
+                    }
+                  >
+                    保存
+                  </button>
+
+                  <button onClick={() => LE(null)}>
+                    キャンセル
+                  </button>
+                </section>
+              )}
+
+              {/* 読書履歴 */}
+              <h3>読書履歴（{bookLogs(book.id).length}回）</h3>
+
+              {bookLogs(book.id)
+                .sort((a, b) =>
+                  b.read_on.localeCompare(a.read_on)
+                )
+                .map((l) => (
+                  <article key={l.id}>
+                    <strong>
+                      {l.read_on}{" "}
+                      {age(l.read_on) >= 0
+                        ? `（${age(l.read_on)}歳）`
+                        : ""}
+                    </strong>
+
+                    <p>
+                      {l.reading_method === "read"
+                        ? "自分で読んだ"
+                        : "読み聞かせ"}
+                    </p>
+
+                    {l.favorite_quote && (
+                      <p>好きな一文：{l.favorite_quote}</p>
+                    )}
+
+                    {l.comment && (
+                      <p>コメント：{l.comment}</p>
+                    )}
+
+                    <button
+                      onClick={() => {
+                        LE(l.id);
+                        LFo({
+                          read_on: l.read_on,
+                          reading_method: l.reading_method,
+                          favorite_quote:
+                            l.favorite_quote || "",
+                          comment: l.comment || "",
+                        });
+                      }}
+                    >
+                      履歴を編集
+                    </button>
+                  </article>
+                ))}
+
+              <h3>書誌情報</h3>
+              <p>出版社：{book.publisher || "—"}</p>
+              <p>出版日：{book.publication_date || "—"}</p>
+              <p>ISBN：{book.isbn || "—"}</p>
+
+              <p>
+                レーベル：
+                {labels.find((l) => l.id === book.label_id)
+                  ?.name || "—"}
+              </p>
+
+              <p>
+                ジャンル：
+                {genres
+                  .filter((g) =>
+                    gl.some(
+                      (x) =>
+                        x.book_id === book.id &&
+                        x.genre_id === g.id
+                    )
+                  )
+                  .map((g) => g.name)
+                  .join("、") || "—"}
+              </p>
+
+              {book.favorite_reason && (
+                <p>
+                  お気に入りの理由：{book.favorite_reason}
+                </p>
+              )}
+
+              <button onClick={() => open(book)}>
+                編集
+              </button>
+
+              <button
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    confirm(
+                      "この本と読書履歴を削除しますか？"
+                    )
+                  ) {
+                    void run(async () => {
+                      const { error } = await supabase
+                        .from("books")
+                        .delete()
+                        .eq("family_id", family)
+                        .eq("id", book.id);
+
+                      if (error) throw error;
+
+                      await load(family);
+                      S("");
+                      nav("shelf");
+                    });
+                  }
+                }}
+              >
+                削除
+              </button>
+            </section>
+          )}
+
+          {/* マスター管理 */}
+          {view === "settings" && (
+            <section>
+              <h2>マスター管理</h2>
+
+              {[
+                {
+                  table: "authors",
+                  title: "著者",
+                  value: newAuthor,
+                  set: NA,
+                  items: authors,
+                },
+                {
+                  table: "genres",
+                  title: "ジャンル",
+                  value: newGenre,
+                  set: NG,
+                  items: genres,
+                },
+                {
+                  table: "labels",
+                  title: "レーベル",
+                  value: newLabel,
+                  set: NL,
+                  items: labels,
+                },
+              ].map((x) => (
+                <article key={x.table}>
+                  <h3>{x.title}</h3>
+
+                  <p>
+                    {x.items.map((a) => a.name).join("、")}
+                  </p>
+
+                  <input
+                    placeholder={x.title + "を入力"}
+                    value={x.value}
+                    onChange={(e) => x.set(e.target.value)}
+                  />
+
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        await master(x.table, x.value);
+                        x.set("");
+                        await load(family);
+                      })
+                    }
+                  >
+                    追加
+                  </button>
+                </article>
+              ))}
+
+              <h3>著者の別名</h3>
+
+              {select(
+                aliasAuthor,
+                AA,
+                authors,
+                "著者を選択"
+              )}
+
+              <input
+                placeholder="別名"
+                value={alias}
+                onChange={(e) => AL(e.target.value)}
+              />
+
+              <button
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    if (!aliasAuthor || !alias.trim()) {
+                      throw Error(
+                        "著者と別名を入力してください"
+                      );
+                    }
+
+                    const { error } = await supabase
+                      .from("author_aliases")
+                      .insert({
+                        family_id: family,
+                        author_id: aliasAuthor,
+                        name: alias.trim(),
+                      });
+
+                    if (error) throw error;
+
+                    AL("");
+                    await load(family);
+                  })
+                }
+              >
+                別名を登録
+              </button>
+
+              {aliases.map((a) => (
+                <p key={a.name}>
+                  {a.name} →{" "}
+                  {
+                    authors.find(
+                      (x) => x.id === a.author_id
+                    )?.name
+                  }
+                </p>
+              ))}
+            </section>
+          )}
+
+          {/* 下部ナビゲーション */}
+          <nav className={styles.nav}>
+            <button
+              aria-pressed={view === "shelf"}
+              onClick={() => nav("shelf")}
+            >
+              本棚
+            </button>
+
+            <button
+              aria-pressed={view === "register"}
+              onClick={() => open()}
+            >
+              ＋登録
+            </button>
+
+            <button
+              aria-pressed={view === "review"}
+              onClick={() => nav("review")}
+            >
+              振り返り
+            </button>
+
+            <button
+              aria-pressed={view === "favorite"}
+              onClick={() => nav("favorite")}
+            >
+              100冊
+            </button>
+
+            <button
+              aria-pressed={view === "best"}
+              onClick={() => nav("best")}
+            >
+              ベスト
+            </button>
+
+            <button
+              aria-pressed={view === "settings"}
+              onClick={() => nav("settings")}
+            >
+              設定
+            </button>
+          </nav>
+        </>
       )}
     </main>
   );
