@@ -432,7 +432,37 @@ setCoverUrl(
 
     setBookSaving(false);
   };
+  const toggleBookFavorite = async (
+    book: Book,
+    field: "is_favorite" | "is_author_best"
+  ) => {
+    if (!familyId) return;
 
+    const updates =
+      field === "is_favorite"
+        ? { is_favorite: !book.is_favorite }
+        : { is_author_best: !book.is_author_best };
+
+    const { data, error } = await supabase
+      .from("books")
+      .update({
+        ...updates,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", book.id)
+      .eq("family_id", familyId)
+      .select("id");
+
+    if (error) {
+      setMessage("お気に入りの更新に失敗しました：" + error.message);
+    } else if (!data || data.length === 0) {
+      setMessage("更新できませんでした。");
+    } else {
+      setMessage("お気に入りを更新しました！");
+      await loadBooks(familyId);
+    }
+  };
+  
   const deleteBook = async (book: Book) => {
     if (!familyId) return;
 
