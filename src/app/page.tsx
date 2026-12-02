@@ -226,7 +226,7 @@ setCoverUrl(
 
     const { data, error } = await supabase
       .from("books")
-      .select("id, title, author, publisher, publication_date, isbn, cover_url")
+      .select("id, title, author, publisher, publication_date, isbn, cover_url, is_favorite, is_author_best, favorite_reason")
       .eq("family_id", id)
       .order("created_at", { ascending: false });
 
