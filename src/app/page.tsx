@@ -124,8 +124,8 @@ const startScanner = () => {
 
   try {
     const response = await fetch(
-      `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(cleanIsbn)}`
-    );
+  `/api/books?isbn=${encodeURIComponent(cleanIsbn)}`
+);
 
     if (!response.ok) {
   const errorText = await response.text();
