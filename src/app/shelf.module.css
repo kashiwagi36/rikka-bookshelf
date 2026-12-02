@@ -1,0 +1,204 @@
+
+.app {
+  max-width: 680px;
+  margin: auto;
+  padding: 20px 16px 110px;
+  background: #faf8f3;
+  color: #292923;
+  min-height: 100vh;
+  font-family: system-ui, sans-serif;
+}
+
+.app header,
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.app h1 {
+  font-size: 1.5rem;
+  font-weight: 750;
+}
+
+.app h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 16px 0;
+}
+
+.app h3 {
+  font-weight: 700;
+  margin: 12px 0;
+}
+
+.app section,
+.app article {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.app article {
+  border: 1px solid #ddd8ce;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.app input:not([type=checkbox]),
+.app select,
+.app textarea {
+  width: 100%;
+  background: white;
+  border: 1px solid #ccc7bb;
+  border-radius: 8px;
+  padding: 10px;
+  color: #292923;
+}
+
+.app button {
+  border: 1px solid #c9c8bd;
+  border-radius: 8px;
+  padding: 9px;
+  background: #fff;
+  color: #344a3b;
+  cursor: pointer;
+}
+
+.app button:disabled {
+  opacity: 0.5;
+}
+
+.app button[aria-pressed=true] {
+  background: #385e49;
+  color: white;
+}
+
+.app label {
+  display: block;
+  font-size: 0.9rem;
+}
+
+.app .check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.grid {
+  display: grid;
+  gap: 18px 12px;
+  margin-top: 12px;
+}
+
+.app .tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+.tile img,
+.placeholder {
+  width: 100%;
+  aspect-ratio: 2/3;
+  object-fit: contain;
+  border-radius: 5px;
+}
+
+.placeholder {
+  display: grid;
+  place-items: center;
+  background: #e7dfd1;
+  text-align: center;
+  padding: 8px;
+  font-size: 0.8rem;
+}
+
+.tile strong {
+  font-size: 0.85rem;
+}
+
+.tile small {
+  font-size: 0.75rem;
+  color: #666;
+}
+
+.cover {
+  max-width: 190px;
+  width: 100%;
+  margin: auto;
+}
+
+.cover img {
+  width: 100%;
+  object-fit: contain;
+  max-height: 290px;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.nav {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 680px);
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  background: #faf8f3;
+  border-top: 1px solid #ccc;
+  padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
+  z-index: 5;
+}
+
+.app .nav button {
+  font-size: 0.72rem;
+  padding: 10px 2px;
+  border: 0;
+  background: transparent;
+}
+
+.notice {
+  background: #eee8d8;
+  padding: 10px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.app .result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+
+.result img,
+.result .placeholder {
+  width: 50px;
+  flex-shrink: 0;
+}
+
+.app video {
+  width: 100%;
+}
+
+.app details {
+  margin: 10px 0;
+}
+
+.app p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
