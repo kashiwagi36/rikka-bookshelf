@@ -705,8 +705,29 @@ const startScanner = () => {
                onClick={lookupBookByIsbn}
                className="mt-2 w-full rounded bg-green-600 p-3 text-white"
                >
-  ISBNから書誌情報を取得
-</button> 
+               ISBNから書誌情報を取得
+             </button> 
+                {coverUrl && (
+  <div className="mt-3 rounded border bg-gray-50 p-3">
+    <p className="mb-2 text-sm font-bold">
+      表紙プレビュー（この本で合っていますか？）
+    </p>
+
+    <div className="flex gap-3">
+      <img
+        src={coverUrl}
+        alt="登録する本の表紙"
+        className="h-40 w-28 rounded object-contain"
+      />
+
+      <div className="min-w-0 text-sm">
+        <p className="font-bold">{title}</p>
+        <p className="mt-1 text-gray-600">{author}</p>
+        <p className="mt-1 text-gray-500">{publisher}</p>
+      </div>
+    </div>
+  </div>
+)}
               </div>
 
               <div className="space-y-2">
