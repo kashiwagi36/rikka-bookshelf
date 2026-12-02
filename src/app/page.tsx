@@ -11,6 +11,7 @@ type Book = {
   publisher: string | null;
   publication_date: string | null;
   isbn: string | null;
+  cover_url: string | null;
 };
 
 type ReadingLog = {
