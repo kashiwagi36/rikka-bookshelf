@@ -151,6 +151,9 @@ const startScanner = () => {
     setTitle(book.title ?? "");
     setAuthor(book.authors?.join("、") ?? "");
     setPublisher(book.publisher ?? "");
+    setCoverUrl(
+  book.imageLinks?.thumbnail?.replace("http://", "https://") ?? ""
+);
     setPublicationDate(
       book.publishedDate?.length === 10
         ? book.publishedDate
