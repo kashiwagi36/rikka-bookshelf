@@ -1,14 +1,48 @@
 
 import { NextResponse } from "next/server";
 
+type BookItem = {
+  volumeInfo?: {
+    publisher?: string;
+  };
+};
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const isbn = searchParams.get("isbn")?.replace(/[^0-9Xx]/g, "");
 
-    if (!isbn || !/^(978|979)\d{10}$/.test(isbn)) {
+    const isbn = searchParams
+      .get("isbn")
+      ?.replace(/[\s-]/g, "");
+
+    const query = searchParams.get("q")?.trim();
+
+    // ISBNの検証
+    if (isbn) {
+      if (!/^(978|979)\d{10}$/.test(isbn)) {
+        return NextResponse.json(
+          { error: "正しいISBN-13を指定してください。" },
+          { status: 400 }
+        );
+      }
+
+      const checksum = isbn
+        .split("")
+        .reduce(
+          (sum, digit, index) =>
+            sum + Number(digit) * (index % 2 === 0 ? 1 : 3),
+          0
+        );
+
+      if (checksum % 10 !== 0) {
+        return NextResponse.json(
+          { error: "ISBNが正しくありません。" },
+          { status: 400 }
+        );
+      }
+    } else if (!query || query.length > 200) {
       return NextResponse.json(
-        { error: "正しいISBN-13を指定してください。" },
+        { error: "検索条件を確認してください。" },
         { status: 400 }
       );
     }
@@ -22,29 +56,41 @@ export async function GET(request: Request) {
       );
     }
 
+    // Google Books API
     const params = new URLSearchParams({
-      q: `isbn:${isbn}`,
+      q: isbn ? `isbn:${isbn}` : query!,
       key: apiKey,
+      maxResults: isbn ? "10" : "20",
     });
 
     const response = await fetch(
       `https://www.googleapis.com/books/v1/volumes?${params.toString()}`
     );
 
-    const data = await response.json();
-
     if (!response.ok) {
       return NextResponse.json(
-        { error: "Google Books APIでエラーが発生しました。" },
+        {
+          error:
+            response.status === 429
+              ? "検索回数の上限に達しました。"
+              : "Google Books APIでエラーが発生しました。",
+        },
         { status: response.status }
       );
     }
 
-    const book = data.items?.[0]?.volumeInfo;
-    console.log("Google Books画像情報:", book?.imageLinks);
+    const data = await response.json();
+    const items: BookItem[] = data.items ?? [];
 
-    // Google Booksで出版社が空欄の場合、NDLサーチで補完
-    if (book && !book.publisher) {
+    // 国立国会図書館サーチで出版社を補完
+    if (
+      isbn &&
+      items.some(
+        (item) =>
+          item.volumeInfo &&
+          !item.volumeInfo.publisher
+      )
+    ) {
       try {
         const ndlParams = new URLSearchParams({
           operation: "searchRetrieve",
@@ -58,35 +104,46 @@ export async function GET(request: Request) {
           `https://ndlsearch.ndl.go.jp/api/sru?${ndlParams.toString()}`
         );
 
-        const xml = await ndlResponse.text();
+        if (ndlResponse.ok) {
+          const xml = await ndlResponse.text();
 
-console.log("NDLステータス:", ndlResponse.status);
-console.log("NDL応答内容:", xml.slice(0, 2000));
-
-if (ndlResponse.ok) {
           const decodedXml = xml
-  .replace(/&lt;/g, "<")
-  .replace(/&gt;/g, ">")
-  .replace(/&amp;/g, "&")
-  .replace(/&quot;/g, '"')
-  .replace(/&apos;/g, "'");
+            .replace(/&lt;/g, "<")
+            .replace(/&gt;/g, ">")
+            .replace(/&amp;/g, "&")
+            .replace(/&quot;/g, '"')
+            .replace(/&apos;/g, "'");
 
-const publisherMatch = decodedXml.match(
-  /<(?:[\w.-]+:)?publisher\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?publisher>/
-);
+          const publisherMatch = decodedXml.match(
+            /<(?:[\w.-]+:)?publisher\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?publisher>/
+          );
 
-if (publisherMatch) {
-  book.publisher = publisherMatch[1].trim();
-  console.log("NDL出版社取得成功:", book.publisher);
-}
+          const publisher =
+            publisherMatch?.[1]?.trim();
+
+          if (publisher) {
+            for (const item of items) {
+              if (
+                item.volumeInfo &&
+                !item.volumeInfo.publisher
+              ) {
+                item.volumeInfo.publisher = publisher;
+              }
+            }
+          }
         }
       } catch (error) {
-        console.error("NDL出版社情報取得エラー:", error);
+        console.error(
+          "NDL出版社情報取得エラー:",
+          error
+        );
       }
     }
 
     return NextResponse.json(data);
-  } catch {
+  } catch (error) {
+    console.error("書誌情報取得エラー:", error);
+
     return NextResponse.json(
       { error: "書誌情報の取得に失敗しました。" },
       { status: 500 }
