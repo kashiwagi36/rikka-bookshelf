@@ -63,20 +63,21 @@ console.log("NDLステータス:", ndlResponse.status);
 console.log("NDL応答内容:", xml.slice(0, 2000));
 
 if (ndlResponse.ok) {
-          const publisherMatch = xml.match(
-            /<dc:publisher>([\s\S]*?)<\/dc:publisher>/
-          );
+          const decodedXml = xml
+  .replace(/&lt;/g, "<")
+  .replace(/&gt;/g, ">")
+  .replace(/&amp;/g, "&")
+  .replace(/&quot;/g, '"')
+  .replace(/&apos;/g, "'");
 
-          if (publisherMatch) {
-            const publisher = publisherMatch[1]
-              .replace(/&amp;/g, "&")
-              .replace(/&lt;/g, "<")
-              .replace(/&gt;/g, ">")
-              .replace(/&quot;/g, '"')
-              .replace(/&apos;/g, "'");
+const publisherMatch = decodedXml.match(
+  /<(?:[\w.-]+:)?publisher\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?publisher>/
+);
 
-            book.publisher = publisher;
-          }
+if (publisherMatch) {
+  book.publisher = publisherMatch[1].trim();
+  console.log("NDL出版社取得成功:", book.publisher);
+}
         }
       } catch (error) {
         console.error("NDL出版社情報取得エラー:", error);
