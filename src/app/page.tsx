@@ -29,6 +29,7 @@ type ReadingLog = {
 const getToday = () => {
   const now = new Date();
   const offset = now.getTimezoneOffset();
+
   return new Date(now.getTime() - offset * 60000)
     .toISOString()
     .slice(0, 10);
@@ -38,10 +39,12 @@ export default function Home() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
+
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [familyId, setFamilyId] = useState<string | null>(null);
   const [familyName, setFamilyName] = useState("");
   const [inviteCode, setInviteCode] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [familyLoading, setFamilyLoading] = useState(false);
 
@@ -55,134 +58,150 @@ export default function Home() {
   const [publicationDate, setPublicationDate] = useState("");
   const [isbn, setIsbn] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
+
   const [isScannerOpen, setIsScannerOpen] = useState(false);
-const [scannerError, setScannerError] = useState("");
-const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [scannerError, setScannerError] = useState("");
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
 
   const [readingLogs, setReadingLogs] = useState<ReadingLog[]>([]);
-  const [readingFormBookId, setReadingFormBookId] = useState<string | null>(null);
+  const [readingFormBookId, setReadingFormBookId] = useState<string | null>(
+    null
+  );
   const [readingLogSaving, setReadingLogSaving] = useState(false);
-  const [editingReadingLogId, setEditingReadingLogId] = useState<string | null>(null);
+  const [editingReadingLogId, setEditingReadingLogId] = useState<string | null>(
+    null
+  );
 
   const [readOn, setReadOn] = useState(getToday());
-  const [readingMethod, setReadingMethod] = useState<"read" | "read_to">("read_to");
+  const [readingMethod, setReadingMethod] = useState<"read" | "read_to">(
+    "read_to"
+  );
   const [favoriteQuote, setFavoriteQuote] = useState("");
   const [readingComment, setReadingComment] = useState("");
-const startScanner = () => {
-  setScannerError("");
-  setIsScannerOpen(true);
-};
+
+  // ISBNスキャナー
+  const startScanner = () => {
+    setScannerError("");
+    setIsScannerOpen(true);
+  };
+
   useEffect(() => {
-  if (!isScannerOpen || !videoRef.current) return;
+    if (!isScannerOpen || !videoRef.current) return;
 
-  let cancelled = false;
-  let controls: { stop: () => void } | undefined;
+    let cancelled = false;
+    let controls: { stop: () => void } | undefined;
 
-  const startCamera = async () => {
-    try {
-      const { BrowserMultiFormatReader } = await import("@zxing/browser");
-      const reader = new BrowserMultiFormatReader();
+    const startCamera = async () => {
+      try {
+        const { BrowserMultiFormatReader } = await import("@zxing/browser");
+        const reader = new BrowserMultiFormatReader();
 
-      const scannerControls = await reader.decodeFromVideoDevice(
-        undefined,
-        videoRef.current!,
-        (result) => {
-          if (result && !cancelled) {
-            setIsbn(result.getText());
-            setIsScannerOpen(false);
-            setMessage("ISBNを読み取りました！");
+        const scannerControls = await reader.decodeFromVideoDevice(
+          undefined,
+          videoRef.current!,
+          (result) => {
+            if (result && !cancelled) {
+              setIsbn(result.getText());
+              setIsScannerOpen(false);
+              setMessage("ISBNを読み取りました！");
+            }
           }
-        }
-      );
-
-      if (cancelled) {
-        scannerControls.stop();
-      } else {
-        controls = scannerControls;
-      }
-    } catch {
-      if (!cancelled) {
-        setScannerError(
-          "カメラを起動できませんでした。カメラの使用を許可してください。"
         );
+
+        if (cancelled) {
+          scannerControls.stop();
+        } else {
+          controls = scannerControls;
+        }
+      } catch {
+        if (!cancelled) {
+          setScannerError(
+            "カメラを起動できませんでした。カメラの使用を許可してください。"
+          );
+        }
       }
-    }
-  };
+    };
 
-  startCamera();
+    startCamera();
 
-  return () => {
-    cancelled = true;
-    controls?.stop();
-  };
-}, [isScannerOpen]);
+    return () => {
+      cancelled = true;
+      controls?.stop();
+    };
+  }, [isScannerOpen]);
+
+  // ISBNから書誌情報を取得
   const lookupBookByIsbn = async () => {
-  const cleanIsbn = isbn.replace(/[^0-9Xx]/g, "");
+    const cleanIsbn = isbn.replace(/[^0-9Xx]/g, "");
 
-  if (!cleanIsbn) {
-    setMessage("ISBNを入力してください。");
-    return;
-  }
-
-  setMessage("書誌情報を検索中...");
-
-  try {
-    const response = await fetch(
-  `/api/books?isbn=${encodeURIComponent(cleanIsbn)}`
-);
-
-    if (!response.ok) {
-  const errorText = await response.text();
-  throw new Error(
-    `HTTP ${response.status}: ${response.statusText} / ${errorText}`
-  );
-}
-
-    const data = await response.json();
-    setMessage(
-  "出版社情報：" + (data.items?.[0]?.volumeInfo?.publisher ?? "APIから取得できていません")
-);
-    const book = data.items?.[0]?.volumeInfo;
-    console.log("Google Books書誌情報:", book);
-    console.log("Google Books画像情報:", book.imageLinks);
-
-    if (!book) {
-      setMessage("書誌情報が見つかりませんでした。手動で入力してください。");
+    if (!cleanIsbn) {
+      setMessage("ISBNを入力してください。");
       return;
     }
 
-    setTitle(book.title ?? "");
-    setAuthor(book.authors?.join("、") ?? "");
-    setPublisher(book.publisher ?? "");
-    const imageUrl =
-  book.imageLinks?.thumbnail ??
-  book.imageLinks?.smallThumbnail ??
-  "";
+    setMessage("書誌情報を検索中...");
 
-setCoverUrl(
-  imageUrl.replace("http://", "https://")
-);
-    setPublicationDate(
-      book.publishedDate?.length === 10
-        ? book.publishedDate
-        : book.publishedDate?.length === 7
-        ? `${book.publishedDate}-01`
-        : book.publishedDate?.length === 4
-        ? `${book.publishedDate}-01-01`
-        : ""
-    );
+    try {
+      const response = await fetch(
+        `/api/books?isbn=${encodeURIComponent(cleanIsbn)}`
+      );
 
-    setMessage("書誌情報を取得しました。内容を確認してください！");
-  } catch (error) {
-  console.error("書誌情報取得エラー:", error);
+      if (!response.ok) {
+        const errorText = await response.text();
 
-  setMessage(
-    "書誌情報の取得に失敗しました：" +
-      (error instanceof Error ? error.message : String(error))
-  );
-}
-};
+        throw new Error(
+          `HTTP ${response.status}: ${response.statusText} / ${errorText}`
+        );
+      }
+
+      const data = await response.json();
+      const book = data.items?.[0]?.volumeInfo;
+
+      console.log("Google Books書誌情報:", book);
+      console.log("Google Books画像情報:", book?.imageLinks);
+
+      if (!book) {
+        setMessage(
+          "書誌情報が見つかりませんでした。手動で入力してください。"
+        );
+        return;
+      }
+
+      setTitle(book.title ?? "");
+      setAuthor(book.authors?.join("、") ?? "");
+      setPublisher(book.publisher ?? "");
+
+      const imageUrl =
+        book.imageLinks?.thumbnail ??
+        book.imageLinks?.smallThumbnail ??
+        "";
+
+      setCoverUrl(imageUrl.replace("http://", "https://"));
+
+      setPublicationDate(
+        book.publishedDate?.length === 10
+          ? book.publishedDate
+          : book.publishedDate?.length === 7
+            ? `${book.publishedDate}-01`
+            : book.publishedDate?.length === 4
+              ? `${book.publishedDate}-01-01`
+              : ""
+      );
+
+      setMessage("書誌情報を取得しました。内容を確認してください！");
+    } catch (error) {
+      console.error("書誌情報取得エラー:", error);
+
+      setMessage(
+        "書誌情報の取得に失敗しました：" +
+          (error instanceof Error ? error.message : String(error))
+      );
+    }
+  };
+
+  // 本の入力フォームをリセット
   const resetBookForm = () => {
     setEditingBookId(null);
     setTitle("");
@@ -190,8 +209,10 @@ setCoverUrl(
     setPublisher("");
     setPublicationDate("");
     setIsbn("");
+    setCoverUrl("");
   };
 
+  // 読書履歴フォームをリセット
   const resetReadingForm = () => {
     setReadingFormBookId(null);
     setEditingReadingLogId(null);
@@ -201,6 +222,7 @@ setCoverUrl(
     setReadingComment("");
   };
 
+  // 読書履歴を取得
   const loadReadingLogs = async (id: string, bookIds: string[]) => {
     if (bookIds.length === 0) {
       setReadingLogs([]);
@@ -221,12 +243,15 @@ setCoverUrl(
     }
   };
 
+  // 本棚を取得
   const loadBooks = async (id: string) => {
     setBooksLoading(true);
 
     const { data, error } = await supabase
       .from("books")
-      .select("id, title, author, publisher, publication_date, isbn, cover_url, is_favorite, is_author_best, favorite_reason")
+      .select(
+        "id, title, author, publisher, publication_date, isbn, cover_url, is_favorite, is_author_best, favorite_reason"
+      )
       .eq("family_id", id)
       .order("created_at", { ascending: false });
 
@@ -234,13 +259,19 @@ setCoverUrl(
       setMessage("本の取得に失敗しました：" + error.message);
     } else {
       const loadedBooks = (data ?? []) as Book[];
+
       setBooks(loadedBooks);
-      await loadReadingLogs(id, loadedBooks.map((book) => book.id));
+
+      await loadReadingLogs(
+        id,
+        loadedBooks.map((book) => book.id)
+      );
     }
 
     setBooksLoading(false);
   };
 
+  // 家族本棚を取得
   const loadFamily = async () => {
     const { data, error } = await supabase
       .from("family_members")
@@ -255,6 +286,7 @@ setCoverUrl(
 
     if (data) {
       const id = data.family_id;
+
       setFamilyId(id);
 
       const family = data.families as unknown as {
@@ -262,6 +294,7 @@ setCoverUrl(
       } | null;
 
       setFamilyName(family?.name ?? "");
+
       await loadBooks(id);
     } else {
       setFamilyId(null);
@@ -271,6 +304,7 @@ setCoverUrl(
     }
   };
 
+  // 初期化・ログイン状態の監視
   useEffect(() => {
     const initialize = async () => {
       const { data } = await supabase.auth.getSession();
@@ -291,6 +325,7 @@ setCoverUrl(
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       const user = session?.user;
+
       setUserEmail(user?.email ?? null);
 
       if (!user) {
@@ -306,6 +341,7 @@ setCoverUrl(
     return () => subscription.unsubscribe();
   }, []);
 
+  // 家族本棚を作成
   const createFamily = async () => {
     setFamilyLoading(true);
     setMessage("");
@@ -327,6 +363,7 @@ setCoverUrl(
     setFamilyLoading(false);
   };
 
+  // 家族本棚に参加
   const joinFamily = async () => {
     if (!inviteCode.trim()) {
       setMessage("招待コードを入力してください。");
@@ -352,6 +389,7 @@ setCoverUrl(
     setFamilyLoading(false);
   };
 
+  // 本を登録
   const addBook = async () => {
     if (!familyId) return;
 
@@ -384,6 +422,7 @@ setCoverUrl(
     setBookSaving(false);
   };
 
+  // 本の編集画面を開く
   const startEditing = (book: Book) => {
     setEditingBookId(book.id);
     setTitle(book.title);
@@ -395,6 +434,7 @@ setCoverUrl(
     setMessage("");
   };
 
+  // 本の情報を更新
   const updateBook = async () => {
     if (!familyId || !editingBookId) return;
 
@@ -423,7 +463,9 @@ setCoverUrl(
     if (error) {
       setMessage("更新に失敗しました：" + error.message);
     } else if (!data || data.length === 0) {
-      setMessage("更新できませんでした。権限または対象の本を確認してください。");
+      setMessage(
+        "更新できませんでした。権限または対象の本を確認してください。"
+      );
     } else {
       resetBookForm();
       setMessage("本の情報を更新しました！");
@@ -432,6 +474,8 @@ setCoverUrl(
 
     setBookSaving(false);
   };
+
+  // お気に入り・作者別ベストを切り替え
   const toggleBookFavorite = async (
     book: Book,
     field: "is_favorite" | "is_author_best"
@@ -462,7 +506,8 @@ setCoverUrl(
       await loadBooks(familyId);
     }
   };
-  
+
+  // 本を削除
   const deleteBook = async (book: Book) => {
     if (!familyId) return;
 
@@ -482,26 +527,32 @@ setCoverUrl(
     if (error) {
       setMessage("削除に失敗しました：" + error.message);
     } else if (!data || data.length === 0) {
-      setMessage("削除できませんでした。権限または対象の本を確認してください。");
+      setMessage(
+        "削除できませんでした。権限または対象の本を確認してください。"
+      );
     } else {
       if (editingBookId === book.id) {
         resetBookForm();
       }
+
       if (readingFormBookId === book.id) {
         resetReadingForm();
       }
 
       setMessage("本を削除しました。");
+
       await loadBooks(familyId);
     }
   };
 
+  // 読書履歴の追加画面を開く
   const openReadingForm = (bookId: string) => {
     resetReadingForm();
     setReadingFormBookId(bookId);
     setMessage("");
   };
 
+  // 読書履歴の編集画面を開く
   const startEditingReadingLog = (log: ReadingLog) => {
     setReadingFormBookId(log.book_id);
     setEditingReadingLogId(log.id);
@@ -512,6 +563,7 @@ setCoverUrl(
     setMessage("");
   };
 
+  // 読書履歴を保存
   const saveReadingLog = async () => {
     if (!familyId || !readingFormBookId) return;
 
@@ -555,7 +607,9 @@ setCoverUrl(
       if (error) {
         setMessage("読書履歴の更新に失敗しました：" + error.message);
       } else if (!data || data.length === 0) {
-        setMessage("更新できませんでした。権限または対象の履歴を確認してください。");
+        setMessage(
+          "更新できませんでした。権限または対象の履歴を確認してください。"
+        );
       } else {
         resetReadingForm();
         setMessage("読書履歴を更新しました！");
@@ -579,6 +633,7 @@ setCoverUrl(
     setReadingLogSaving(false);
   };
 
+  // アカウント登録
   const signUp = async () => {
     setMessage("登録中...");
 
@@ -594,6 +649,7 @@ setCoverUrl(
     );
   };
 
+  // ログイン
   const signIn = async () => {
     setMessage("ログイン中...");
 
@@ -610,6 +666,7 @@ setCoverUrl(
     }
   };
 
+  // ログアウト
   const signOut = async () => {
     const { error } = await supabase.auth.signOut();
 
@@ -631,6 +688,7 @@ setCoverUrl(
     return <main className="p-8">読み込み中...</main>;
   }
 
+  // ログイン後の画面
   if (userEmail) {
     return (
       <main className="mx-auto max-w-md space-y-6 p-6">
@@ -647,6 +705,7 @@ setCoverUrl(
               <p className="mt-2">{familyName}</p>
             </section>
 
+            {/* 本の登録・編集フォーム */}
             <section className="space-y-3 rounded-lg border p-4">
               <h2 className="text-lg font-bold">
                 {editingBookId ? "本の情報を編集" : "本を登録する"}
@@ -696,40 +755,43 @@ setCoverUrl(
               </div>
 
               {!editingBookId && (
-  <div className="space-y-2">
-    <button
-      type="button"
-      onClick={startScanner}
-      className="w-full rounded bg-green-600 p-3 text-white"
-    >
-      ISBNバーコードを読み取る
-    </button>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={startScanner}
+                    className="w-full rounded bg-green-600 p-3 text-white"
+                  >
+                    ISBNバーコードを読み取る
+                  </button>
 
-    {isScannerOpen && (
-      <div className="space-y-2">
-        <video
-          ref={videoRef}
-          className="w-full rounded border"
-          autoPlay
-          muted
-          playsInline
-        />
+                  {isScannerOpen && (
+                    <div className="space-y-2">
+                      <video
+                        ref={videoRef}
+                        className="w-full rounded border"
+                        autoPlay
+                        muted
+                        playsInline
+                      />
 
-        <button
-          type="button"
-          onClick={() => setIsScannerOpen(false)}
-          className="w-full rounded border p-3"
-        >
-          カメラを閉じる
-        </button>
-      </div>
-    )}
+                      <button
+                        type="button"
+                        onClick={() => setIsScannerOpen(false)}
+                        className="w-full rounded border p-3"
+                      >
+                        カメラを閉じる
+                      </button>
+                    </div>
+                  )}
 
-    {scannerError && (
-      <p className="text-sm text-red-600">{scannerError}</p>
-    )}
-  </div>
-)}
+                  {scannerError && (
+                    <p className="text-sm text-red-600">
+                      {scannerError}
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div>
                 <label className="mb-1 block text-sm">ISBN</label>
                 <input
@@ -739,34 +801,36 @@ setCoverUrl(
                   placeholder="ISBN"
                   className="w-full rounded border p-3"
                 />
-             <button
-               type="button"
-               onClick={lookupBookByIsbn}
-               className="mt-2 w-full rounded bg-green-600 p-3 text-white"
-               >
-               ISBNから書誌情報を取得
-             </button> 
+
+                <button
+                  type="button"
+                  onClick={lookupBookByIsbn}
+                  className="mt-2 w-full rounded bg-green-600 p-3 text-white"
+                >
+                  ISBNから書誌情報を取得
+                </button>
+
                 {coverUrl && (
-  <div className="mt-3 rounded border bg-gray-50 p-3">
-    <p className="mb-2 text-sm font-bold">
-      表紙プレビュー（この本で合っていますか？）
-    </p>
+                  <div className="mt-3 rounded border bg-gray-50 p-3">
+                    <p className="mb-2 text-sm font-bold">
+                      表紙プレビュー（この本で合っていますか？）
+                    </p>
 
-    <div className="flex gap-3">
-      <img
-        src={coverUrl}
-        alt="登録する本の表紙"
-        className="h-40 w-28 rounded object-contain"
-      />
+                    <div className="flex gap-3">
+                      <img
+                        src={coverUrl}
+                        alt="登録する本の表紙"
+                        className="h-40 w-28 rounded object-contain"
+                      />
 
-      <div className="min-w-0 text-sm">
-        <p className="font-bold">{title}</p>
-        <p className="mt-1 text-gray-600">{author}</p>
-        <p className="mt-1 text-gray-500">{publisher}</p>
-      </div>
-    </div>
-  </div>
-)}
+                      <div className="min-w-0 text-sm">
+                        <p className="font-bold">{title}</p>
+                        <p className="mt-1 text-gray-600">{author}</p>
+                        <p className="mt-1 text-gray-500">{publisher}</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -778,8 +842,8 @@ setCoverUrl(
                   {bookSaving
                     ? "保存中..."
                     : editingBookId
-                    ? "変更を保存"
-                    : "本を登録する"}
+                      ? "変更を保存"
+                      : "本を登録する"}
                 </button>
 
                 {editingBookId && (
@@ -793,6 +857,7 @@ setCoverUrl(
               </div>
             </section>
 
+            {/* 本棚 */}
             <section className="space-y-3">
               <h2 className="text-lg font-bold">
                 本棚（{books.length}冊）
@@ -815,49 +880,78 @@ setCoverUrl(
                       key={book.id}
                       className="space-y-3 rounded-lg border p-4"
                     >
-                     <div className="flex gap-3">
-  {book.cover_url ? (
-    <img
-      src={book.cover_url}
-      alt={`${book.title}の表紙`}
-      className="h-32 w-24 rounded object-cover"
-    />
-  ) : (
-    <div className="flex h-32 w-24 items-center justify-center rounded bg-gray-100 text-xs text-gray-400">
-      表紙なし
-    </div>
-  )}
-
-  <div className="min-w-0">
-    <h3 className="font-bold">{book.title}</h3>
-
-                        <p className="mt-1 text-sm text-gray-600">
-                          {book.author}
-                        </p>
-
-                        {book.publisher && (
-                          <p className="mt-1 text-xs text-gray-500">
-                            出版社：{book.publisher}
-                          </p>
+                      <div className="flex gap-3">
+                        {book.cover_url ? (
+                          <img
+                            src={book.cover_url}
+                            alt={`${book.title}の表紙`}
+                            className="h-32 w-24 rounded object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-32 w-24 items-center justify-center rounded bg-gray-100 text-xs text-gray-400">
+                            表紙なし
+                          </div>
                         )}
 
-                        {book.publication_date && (
-                          <p className="mt-1 text-xs text-gray-500">
-                            出版日：{book.publication_date}
-                          </p>
-                        )}
+                        <div className="min-w-0">
+                          <h3 className="font-bold">{book.title}</h3>
 
-                           {book.isbn && (
-                          <p className="mt-1 text-xs text-gray-500">
-                            ISBN：{book.isbn}
+                          <p className="mt-1 text-sm text-gray-600">
+                            {book.author}
                           </p>
-                        )}
+
+                          {book.publisher && (
+                            <p className="mt-1 text-xs text-gray-500">
+                              出版社：{book.publisher}
+                            </p>
+                          )}
+
+                          {book.publication_date && (
+                            <p className="mt-1 text-xs text-gray-500">
+                              出版日：{book.publication_date}
+                            </p>
+                          )}
+
+                          {book.isbn && (
+                            <p className="mt-1 text-xs text-gray-500">
+                              ISBN：{book.isbn}
+                            </p>
+                          )}
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="flex flex-wrap gap-2"> 
+                      {/* お気に入り・編集などのボタン */}
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() =>
+                            toggleBookFavorite(book, "is_favorite")
+                          }
+                          className={`rounded px-4 py-2 text-sm ${
+                            book.is_favorite
+                              ? "bg-pink-600 text-white"
+                              : "bg-pink-100 text-pink-800"
+                          }`}
+                        >
+                          {book.is_favorite
+                            ? "★ 六花の100冊"
+                            : "☆ 100冊に追加"}
+                        </button>
 
-  
+                        <button
+                          onClick={() =>
+                            toggleBookFavorite(book, "is_author_best")
+                          }
+                          className={`rounded px-4 py-2 text-sm ${
+                            book.is_author_best
+                              ? "bg-yellow-500 text-white"
+                              : "bg-yellow-100 text-yellow-800"
+                          }`}
+                        >
+                          {book.is_author_best
+                            ? "★ 作者別ベスト"
+                            : "☆ 作者別ベストに追加"}
+                        </button>
+
                         <button
                           onClick={() => startEditing(book)}
                           className="rounded bg-blue-100 px-4 py-2 text-sm text-blue-800"
@@ -880,6 +974,7 @@ setCoverUrl(
                         </button>
                       </div>
 
+                      {/* 読書履歴フォーム */}
                       {readingFormBookId === book.id && (
                         <section className="space-y-3 rounded-lg bg-gray-50 p-3">
                           <h4 className="font-bold">
@@ -956,8 +1051,8 @@ setCoverUrl(
                             {readingLogSaving
                               ? "保存中..."
                               : editingReadingLogId
-                              ? "変更を保存"
-                              : "読書記録を登録"}
+                                ? "変更を保存"
+                                : "読書記録を登録"}
                           </button>
 
                           <button
@@ -969,6 +1064,7 @@ setCoverUrl(
                         </section>
                       )}
 
+                      {/* 読書履歴一覧 */}
                       <div className="border-t pt-3">
                         <h4 className="mb-2 text-sm font-bold">
                           読書履歴（{logs.length}回）
@@ -1090,6 +1186,7 @@ setCoverUrl(
     );
   }
 
+  // ログイン前の画面
   return (
     <main className="mx-auto max-w-md space-y-4 p-8">
       <h1 className="text-2xl font-bold">六花の本棚</h1>
