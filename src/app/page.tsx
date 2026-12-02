@@ -142,6 +142,7 @@ const startScanner = () => {
 );
     const book = data.items?.[0]?.volumeInfo;
     console.log("Google Books書誌情報:", book);
+    console.log("Google Books画像情報:", book.imageLinks);
 
     if (!book) {
       setMessage("書誌情報が見つかりませんでした。手動で入力してください。");
