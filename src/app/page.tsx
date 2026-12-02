@@ -700,10 +700,10 @@ const startScanner = () => {
                   className="w-full rounded border p-3"
                 />
              <button
-  type="button"
-  onClick={lookupBookByIsbn}
-  className="mt-2 w-full rounded bg-green-600 p-3 text-white"
->
+               type="button"
+               onClick={lookupBookByIsbn}
+               className="mt-2 w-full rounded bg-green-600 p-3 text-white"
+               >
   ISBNから書誌情報を取得
 </button> 
               </div>
@@ -786,14 +786,17 @@ const startScanner = () => {
                           </p>
                         )}
 
-                        {book.isbn && (
+                           {book.isbn && (
                           <p className="mt-1 text-xs text-gray-500">
                             ISBN：{book.isbn}
                           </p>
                         )}
                       </div>
+                    </div>
 
-                      <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-2"> 
+
+  
                         <button
                           onClick={() => startEditing(book)}
                           className="rounded bg-blue-100 px-4 py-2 text-sm text-blue-800"
