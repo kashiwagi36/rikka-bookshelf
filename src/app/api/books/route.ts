@@ -57,8 +57,12 @@ export async function GET(request: Request) {
           `https://ndlsearch.ndl.go.jp/api/sru?${ndlParams.toString()}`
         );
 
-        if (ndlResponse.ok) {
-          const xml = await ndlResponse.text();
+        const xml = await ndlResponse.text();
+
+console.log("NDLステータス:", ndlResponse.status);
+console.log("NDL応答内容:", xml.slice(0, 2000));
+
+if (ndlResponse.ok) {
           const publisherMatch = xml.match(
             /<dc:publisher>([\s\S]*?)<\/dc:publisher>/
           );
