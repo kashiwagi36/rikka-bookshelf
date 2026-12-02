@@ -49,6 +49,8 @@ export default function Home() {
   const [familyLoading, setFamilyLoading] = useState(false);
 
   const [books, setBooks] = useState<Book[]>([]);
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
+const [gridColumns, setGridColumns] = useState(2);
   const [booksLoading, setBooksLoading] = useState(false);
   const [bookSaving, setBookSaving] = useState(false);
 
