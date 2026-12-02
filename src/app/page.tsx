@@ -12,6 +12,9 @@ type Book = {
   publication_date: string | null;
   isbn: string | null;
   cover_url: string | null;
+  is_favorite: boolean;
+  is_author_best: boolean;
+  favorite_reason: string | null;
 };
 
 type ReadingLog = {
