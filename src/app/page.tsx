@@ -135,6 +135,9 @@ const startScanner = () => {
 }
 
     const data = await response.json();
+    setMessage(
+  "出版社情報：" + (data.items?.[0]?.volumeInfo?.publisher ?? "APIから取得できていません")
+);
     const book = data.items?.[0]?.volumeInfo;
     console.log("Google Books書誌情報:", book);
 
