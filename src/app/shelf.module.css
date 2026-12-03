@@ -208,3 +208,45 @@
   font-weight: 700;
   border-radius: 8px;
 }
+
+
+/* 登録画面のメインボタン */
+.app button.primary {
+  background: #385e49;
+  color: #ffffff;
+  font-weight: 700;
+  padding: 14px 12px;
+  border: 1px solid #385e49;
+  border-radius: 10px;
+}
+
+/* ジャンル選択 */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.app .chips button {
+  width: auto;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 0.85rem;
+}
+
+.app .chips button[aria-pressed="true"] {
+  background: #385e49;
+  color: #ffffff;
+  border-color: #385e49;
+}
+
+/* 折りたたみ項目 */
+.app details > summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font-weight: 500;
+}
+
+.app details[open] > summary {
+  margin-bottom: 8px;
+}
