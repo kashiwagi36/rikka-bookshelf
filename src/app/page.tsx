@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import styles from "./shelf.module.css";
+import BookRegistration from "./BookRegistration";
 
 type Master = { id: string; name: string };
 type Book = {
@@ -35,6 +36,7 @@ type Volume = {
   authors?: string[];
   publisher?: string;
   publishedDate?: string;
+  suggestedGenres?: string[];
   imageLinks?: {
     thumbnail?: string;
     smallThumbnail?: string;
@@ -124,8 +126,22 @@ export default function Home() {
   const video = useRef<HTMLVideoElement>(null);
   const [logEdit, LE] = useState<string | null>(null);
   const [logForm, LFo] = useState(blankLog());
+  const [withLog, WL] = useState(false);
+　const [searchedIsbn, SI] = useState("");
+　const [registrationKey, RK] = useState(0);
 
   const book = books.find((b) => b.id === selected);
+  const cleanIsbn = (s: string) =>
+  s.replace(/[\s-]/g, "");
+
+　const duplicate =
+  !edit && cleanIsbn(form.isbn)
+    ? books.find(
+        (b) =>
+          cleanIsbn(b.isbn || "") ===
+          cleanIsbn(form.isbn)
+      )
+    : undefined;
 
   const change = (key: keyof typeof empty, value: string) =>
     SF((f) => ({ ...f, [key]: value }));
@@ -246,23 +262,59 @@ export default function Home() {
     return () => subscription.unsubscribe();
   }, []);
 
+  
   // 書誌検索
   async function lookup(value: string, isbn = false) {
     await run(async () => {
       SR([]);
 
-      if (!value.trim()) {
+      const input = isbn
+        ? cleanIsbn(value)
+        : value.trim();
+
+      if (!input) {
         throw Error("検索条件を入力してください");
+      }
+
+      SI(isbn ? input : "");
+
+      if (isbn) {
+        change("isbn", input);
+
+        const { data, error } = await supabase
+          .from("books")
+          .select("*")
+          .eq("family_id", family);
+
+        if (error) throw error;
+
+        const existing = (data as Book[]).find(
+          (b) =>
+            b.id !== edit &&
+            cleanIsbn(b.isbn || "") === input
+        );
+
+        if (existing && !edit) {
+          SB((old) => [
+            ...old.filter((b) => b.id !== existing.id),
+            existing,
+          ]);
+
+          SC(false);
+          M("この本はすでに登録されています");
+          return;
+        }
       }
 
       const r = await fetch(
         "/api/books?" +
           new URLSearchParams({
-            [isbn ? "isbn" : "q"]: value.trim(),
+            [isbn ? "isbn" : "q"]: input,
           })
       );
 
       const d = await r.json();
+
       if (!r.ok) throw Error(d.error);
 
       const found: Volume[] = (d.items || [])
@@ -276,6 +328,8 @@ export default function Home() {
       }
     });
   }
+
+
 
   // ISBNバーコード読み取り
   useEffect(() => {
@@ -330,6 +384,7 @@ export default function Home() {
     };
   }, [scanner]);
 
+  
   function choose(v: Volume) {
     const d = v.publishedDate || "";
 
@@ -349,7 +404,7 @@ export default function Home() {
       isbn:
         v.industryIdentifiers?.find(
           (x) => x.type === "ISBN_13"
-        )?.identifier || "",
+        )?.identifier || searchedIsbn,
       cover_url: (
         v.imageLinks?.thumbnail ||
         v.imageLinks?.smallThumbnail ||
@@ -357,11 +412,23 @@ export default function Home() {
       ).replace(/^http:/, "https:"),
     }));
 
+    const names = v.suggestedGenres || [];
+
+    GI(
+      genres
+        .filter((g) => names.includes(g.name))
+        .map((g) => g.id)
+    );
+
     AI([]);
     SR([]);
+    SC(false);
   }
 
+
+
   // 登録・編集画面
+  
   function open(b?: Book) {
     SC(false);
     ED(b?.id || "");
@@ -400,9 +467,17 @@ export default function Home() {
 
     SR([]);
     SS("");
+    SI("");
+    WL(false);
+    LFo(blankLog());
+    LE(null);
+    RK((n) => n + 1);
+
     V("register");
     window.scrollTo(0, 0);
   }
+
+
 
   // マスター登録
   async function master(table: string, name: string) {
@@ -423,10 +498,37 @@ export default function Home() {
   }
 
   // 本の保存
+  
   async function save() {
+    if (busy) return;
+
     await run(async () => {
+      if (duplicate) {
+        throw Error("この本はすでに登録されています");
+      }
+
       if (!form.title.trim()) {
         throw Error("書名は必須です");
+      }
+
+      const isbn = cleanIsbn(form.isbn);
+
+      if (
+        isbn &&
+        (
+          !/^(978|979)\d{10}$/.test(isbn) ||
+          isbn.split("").reduce(
+            (sum, n, i) =>
+              sum + Number(n) * (i % 2 ? 3 : 1),
+            0
+          ) % 10 !== 0
+        )
+      ) {
+        throw Error("正しいISBN-13を入力してください");
+      }
+
+      if (!edit && withLog && !logForm.read_on) {
+        throw Error("読了日を入力してください");
       }
 
       let ids = [...authorIds];
@@ -472,33 +574,55 @@ export default function Home() {
           .join("、"),
         publisher: form.publisher.trim() || null,
         publication_date: form.publication_date || null,
-        isbn: form.isbn || null,
+        isbn: isbn || null,
         cover_url: form.cover_url || null,
         label_id: form.label_id || null,
         favorite_reason: form.favorite_reason || null,
       };
 
       const { data, error } = await supabase.rpc(
-        "save_shelf_book",
+        "save_shelf_book_v2",
         {
           p_family: family,
           p_book: edit || null,
           p_values: values,
           p_authors: ids,
           p_genres: genreIds,
+          p_reading_log:
+            !edit && withLog
+              ? {
+                  read_on: logForm.read_on,
+                  reading_method: logForm.reading_method,
+                  favorite_quote:
+                    logForm.favorite_quote.trim() || null,
+                  comment:
+                    logForm.comment.trim() || null,
+                }
+              : null,
         }
       );
 
-      if (error) throw error;
+      if (error) {
+        if (error.message.includes("登録済み")) {
+          await load(family);
+        }
+
+        throw error;
+      }
+
+      S(data);
+      SC(false);
+      LE(null);
+      V(edit ? "detail" : "complete");
+      M("保存しました");
+
+      window.scrollTo(0, 0);
 
       await load(family);
-      S(data);
-      V("detail");
-      SC(false);
-      M("保存しました");
-      window.scrollTo(0, 0);
     });
   }
+
+
 
   async function updateBook(values: object) {
     if (!book) return;
@@ -573,24 +697,6 @@ export default function Home() {
             ? latest(b.id).localeCompare(latest(a.id))
             : b.created_at.localeCompare(a.created_at)
     );
-
-  const field = (
-    key: keyof typeof empty,
-    label: string,
-    type = "text"
-  ) => (
-    <label>
-      {label}
-      <input
-        type={type}
-        value={form[key]}
-        onChange={(e) => {
-          change(key, e.target.value);
-          if (key === "author") AI([]);
-        }}
-      />
-    </label>
-  );
 
   const cover = (b: {
     cover_url: string | null;
@@ -927,152 +1033,114 @@ export default function Home() {
             </>
           )}
 
+          
           {/* 本の登録・編集 */}
           {view === "register" && (
+            <BookRegistration
+              key={registrationKey}
+              edit={Boolean(edit)}
+              busy={busy}
+              form={form}
+              change={change}
+              authors={authors}
+              genres={genres}
+              labels={labels}
+              authorIds={authorIds}
+              genreIds={genreIds}
+              setAuthorIds={AI}
+              setGenreIds={GI}
+              scanner={scanner}
+              setScanner={SC}
+              video={video}
+              search={search}
+              setSearch={SS}
+              results={results}
+              lookup={lookup}
+              choose={choose}
+              reading={withLog}
+              setReading={WL}
+              logForm={logForm}
+              setLogForm={LFo}
+              duplicate={duplicate}
+              openDuplicate={(id) => {
+                SC(false);
+                S(id);
+                M("");
+                LFo(blankLog());
+                LE("");
+                V("detail");
+                window.scrollTo(0, 0);
+              }}
+              save={save}
+              cancel={() =>
+                nav(edit ? "detail" : "shelf")
+              }
+            />
+          )}
+
+          {/* 登録完了 */}
+          {view === "complete" && (
             <section>
-              <h2>{edit ? "本を編集" : "本を登録"}</h2>
+              <h2>登録完了！</h2>
 
-              <button onClick={() => SC(!scanner)}>
-                {scanner
-                  ? "カメラを閉じる"
-                  : "ISBNバーコードを読む"}
-              </button>
+              {book && (
+                <>
+                  <div className={styles.cover}>
+                    {cover(book)}
+                  </div>
 
-              {scanner && (
-                <video
-                  ref={video}
-                  autoPlay
-                  muted
-                  playsInline
-                />
+                  <h3>{book.title}</h3>
+                  <p>{book.author}</p>
+                </>
               )}
 
-              {field("isbn", "ISBN")}
+              <p>
+                {withLog
+                  ? "本と読書記録を登録しました。"
+                  : "本棚に追加しました。"}
+              </p>
 
               <button
+                className={styles.primary}
                 disabled={busy}
-                onClick={() => lookup(form.isbn, true)}
+                onClick={() => open()}
               >
-                ISBN検索
+                続けて本を登録する
               </button>
 
-              <input
-                placeholder="書名・著者名"
-                value={search}
-                onChange={(e) => SS(e.target.value)}
-              />
-
-              <button
-                disabled={busy}
-                onClick={() => lookup(search)}
-              >
-                書誌検索
-              </button>
-
-              {results.map((v, i) => (
+              {book && !withLog && (
                 <button
-                  key={i}
-                  className={styles.result}
-                  onClick={() => choose(v)}
+                  disabled={busy}
+                  onClick={() => {
+                    M("");
+                    LFo(blankLog());
+                    LE("");
+                    V("detail");
+                    window.scrollTo(0, 0);
+                  }}
                 >
-                  {cover({
-                    title: v.title || "",
-                    cover_url:
-                      v.imageLinks?.thumbnail || null,
-                  })}
-
-                  <span>
-                    {v.title} / {v.authors?.join("、")}
-                  </span>
+                  読書記録を追加する
                 </button>
-              ))}
-
-              {form.cover_url && (
-                <div className={styles.cover}>
-                  {cover(form)}
-                </div>
               )}
 
-              {field("title", "書名 *")}
-              {field("author", "著者名（、で複数入力）")}
-
-              <details>
-                <summary>登録済みの著者から選択</summary>
-
-                <small>
-                  著者を選択した場合は選択内容を優先します。
-                </small>
-
-                {authors.map((a) => (
-                  <label
-                    className={styles.check}
-                    key={a.id}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={authorIds.includes(a.id)}
-                      onChange={(e) =>
-                        AI((ids) =>
-                          e.target.checked
-                            ? [...ids, a.id]
-                            : ids.filter((id) => id !== a.id)
-                        )
-                      }
-                    />
-                    {a.name}
-                  </label>
-                ))}
-              </details>
-
-              {field("publisher", "出版社")}
-              {field("publication_date", "出版日", "date")}
-              {field("cover_url", "表紙URL")}
-
-              {select(
-                form.label_id,
-                (s) => change("label_id", s),
-                labels,
-                "レーベルなし"
-              )}
-
-              <h3>ジャンル</h3>
-
-              {genres.map((g) => (
-                <label
-                  className={styles.check}
-                  key={g.id}
-                >
-                  <input
-                    type="checkbox"
-                    checked={genreIds.includes(g.id)}
-                    onChange={(e) =>
-                      GI((ids) =>
-                        e.target.checked
-                          ? [...ids, g.id]
-                          : ids.filter((id) => id !== g.id)
-                      )
-                    }
-                  />
-                  {g.name}
-                </label>
-              ))}
-
-              {field(
-                "favorite_reason",
-                "お気に入りの理由（任意）"
-              )}
-
-              <button disabled={busy} onClick={save}>
-                {busy ? "処理中..." : "保存"}
+              <button
+                disabled={busy || !book}
+                onClick={() => nav("detail")}
+              >
+                本の詳細を見る
               </button>
 
               <button
-                onClick={() => nav(edit ? "detail" : "shelf")}
+                disabled={busy}
+                onClick={() => nav("shelf")}
               >
-                キャンセル
+                本棚に戻る
               </button>
             </section>
           )}
+
+
+          
 
           {/* 本の詳細 */}
           {view === "detail" && book && (
