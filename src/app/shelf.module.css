@@ -202,3 +202,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.app .nav button[aria-pressed="true"] {
+  background: #385e49;
+  color: #ffffff;
+  font-weight: 700;
+  border-radius: 8px;
+}
