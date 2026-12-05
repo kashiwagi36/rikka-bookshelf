@@ -17,6 +17,23 @@
   gap: 8px;
 }
 
+.environmentBanner,
+.environmentWarning {
+  border-radius: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+}
+
+.environmentBanner {
+  background: #e9efe1;
+  color: #283e2c;
+}
+
+.environmentWarning {
+  background: #f8e2d9;
+  color: #732e1b;
+}
+
 .app h1 {
   font-size: 1.5rem;
   font-weight: 750;

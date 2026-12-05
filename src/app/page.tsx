@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { isTestSupabase, supabase as configuredSupabase } from "@/lib/supabase";
 import styles from "./shelf.module.css";
 import BookRegistration from "./BookRegistration";
 
@@ -78,6 +78,33 @@ const blankLog = () => ({
 });
 
 export default function Home() {
+  return (
+    <main className={styles.app}>
+      {isTestSupabase && (
+        <div className={styles.environmentBanner}>
+          <strong>検証環境・テストデータ専用</strong>
+          <p>接続先：rikka-bookshelf-dev</p>
+        </div>
+      )}
+      {configuredSupabase ? (
+        <Bookshelf supabase={configuredSupabase} />
+      ) : (
+        <>
+          <h1>六花の本棚</h1>
+          <p className={styles.environmentWarning} role="alert">
+            Preview の接続先が検証用 Supabase と一致しないため、ログインと本棚の操作を停止しました。
+          </p>
+        </>
+      )}
+    </main>
+  );
+}
+
+function Bookshelf({
+  supabase,
+}: {
+  supabase: NonNullable<typeof configuredSupabase>;
+}) {
   const [email, E] = useState("");
   const [password, P] = useState("");
   const [user, U] = useState("");
@@ -748,11 +775,11 @@ export default function Home() {
   };
 
   if (loading) {
-    return <main>読み込み中...</main>;
+    return <p>読み込み中...</p>;
   }
 
   return (
-    <main className={styles.app}>
+    <>
       <header>
         <h1>六花の本棚</h1>
 
@@ -1610,6 +1637,6 @@ export default function Home() {
           </nav>
         </>
       )}
-    </main>
+    </>
   );
 }
