@@ -103,6 +103,35 @@
   align-items: center;
 }
 
+.familyName,
+.familyManagement p {
+  overflow-wrap: anywhere;
+}
+
+.familyManagement p {
+  margin: 0;
+}
+
+.familyNameForm {
+  display: grid;
+  gap: 8px;
+}
+
+.familyNameForm input {
+  margin-top: 4px;
+}
+
+.familyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.familyActions button {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+
 .grid {
   display: grid;
   gap: 18px 12px;

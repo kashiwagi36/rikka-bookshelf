@@ -5,6 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { isTestSupabase, supabase as configuredSupabase } from "@/lib/supabase";
 import styles from "./shelf.module.css";
 import BookRegistration from "./BookRegistration";
+import FamilyManagement, { type FamilyRole } from "./FamilyManagement";
+
+type FamilyMembership = {
+  userId: string;
+  familyId: string;
+  name: string;
+  role: FamilyRole;
+};
 
 type Master = { id: string; name: string };
 type Book = {
@@ -107,9 +115,12 @@ function Bookshelf({
 }) {
   const [email, E] = useState("");
   const [password, P] = useState("");
-  const [user, U] = useState("");
-  const [family, F] = useState("");
-  const [familyName, FN] = useState("");
+  const [userId, setUserId] = useState("");
+  const activeUserId = useRef<string | undefined>(undefined);
+  const [membership, setMembership] = useState<FamilyMembership | null>(null);
+  const currentMembership = membership?.userId === userId ? membership : null;
+  const family = currentMembership?.familyId ?? "";
+  const familyName = currentMembership?.name ?? "";
   const [invite, I] = useState("");
   const [message, M] = useState("");
   const [loading, L] = useState(true);
@@ -210,20 +221,46 @@ function Bookshelf({
   async function familyLoad(uid: string) {
     const { data, error } = await supabase
       .from("family_members")
-      .select("family_id,families(name)")
+      .select("family_id,role,families(name)")
       .eq("user_id", uid)
       .limit(1)
       .maybeSingle();
 
-    if (error) throw error;
+    if (activeUserId.current !== uid) return;
+    if (error) {
+      setMembership((current) =>
+        current?.userId === uid ? { ...current, role: null } : current
+      );
+      throw error;
+    }
 
-    F(data?.family_id || "");
-    FN(
-      (data?.families as unknown as { name: string } | null)
-        ?.name || ""
+    setMembership(
+      data
+        ? {
+            userId: uid,
+            familyId: data.family_id,
+            name: (data.families as unknown as { name: string } | null)?.name ?? "",
+            role: data.role === "owner" || data.role === "member" ? data.role : null,
+          }
+        : null
     );
 
     if (data) await load(data.family_id);
+  }
+
+  async function refreshFamilyName() {
+    const { data, error } = await supabase
+      .from("families")
+      .select("name")
+      .eq("id", family)
+      .single();
+    if (error || typeof data?.name !== "string") throw error ?? new Error();
+    setMembership((current) =>
+      activeUserId.current === userId &&
+      current?.userId === userId && current.familyId === family
+        ? { ...current, name: data.name }
+        : current
+    );
   }
 
   async function run(fn: () => Promise<void>) {
@@ -246,9 +283,11 @@ function Bookshelf({
 
     supabase.auth.getSession().then(async ({ data }) => {
       try {
-        if (data.session) {
-          U(data.session.user.email || "");
-          await familyLoad(data.session.user.id);
+        const uid = data.session?.user.id;
+        if (uid && (activeUserId.current === undefined || activeUserId.current === uid)) {
+          activeUserId.current = uid;
+          setUserId(uid);
+          await familyLoad(uid);
         }
       } catch (e) {
         M((e as { message?: string })?.message || String(e));
@@ -260,11 +299,13 @@ function Bookshelf({
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_e, s) => {
-      U(s?.user.email || "");
+      const uid = s?.user.id ?? "";
+      activeUserId.current = uid;
+      setUserId(uid);
 
       if (!s) {
-        F("");
-        FN("");
+        setMembership(null);
+        I("");
         SB([]);
         SL([]);
         SA([]);
@@ -783,14 +824,15 @@ function Bookshelf({
       <header>
         <h1>六花の本棚</h1>
 
-        {user && (
+        {userId && (
           <button
-            onClick={() =>
-              run(async () => {
+            onClick={() => {
+              nav("shelf");
+              void run(async () => {
                 const { error } = await supabase.auth.signOut();
                 if (error) throw error;
-              })
-            }
+              });
+            }}
           >
             ログアウト
           </button>
@@ -803,7 +845,7 @@ function Bookshelf({
         </p>
       )}
 
-      {!user ? (
+      {!userId ? (
         <section>
           <input
             type="email"
@@ -908,7 +950,7 @@ function Bookshelf({
         </section>
       ) : (
         <>
-          <small>{familyName}</small>
+          <small className={styles.familyName}>{familyName}</small>
 
           {/* 本棚・お気に入り・振り返り */}
           {["shelf", "favorite", "best", "review"].includes(
@@ -1477,6 +1519,17 @@ function Bookshelf({
                 削除
               </button>
             </section>
+          )}
+
+          {view === "settings" && currentMembership && (
+            <FamilyManagement
+              key={`${userId}:${family}`}
+              supabase={supabase}
+              familyId={family}
+              familyName={familyName}
+              role={currentMembership.role}
+              refreshFamilyName={refreshFamilyName}
+            />
           )}
 
           {/* マスター管理 */}
